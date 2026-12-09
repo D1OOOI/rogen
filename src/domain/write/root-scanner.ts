@@ -42,11 +42,17 @@ export interface OddName {
 	readonly leftOut: boolean;
 }
 
+export interface RemoveMarker {
+	readonly relativeDir: string;
+	readonly targetName: string;
+}
+
 interface ScannedRootParts {
 	readonly sourcePath: string;
 	readonly exists: boolean;
 	readonly entries: readonly ScannedFile[];
 	readonly markers: readonly string[];
+	readonly removeMarkers: readonly RemoveMarker[];
 	readonly metaFiles: readonly string[];
 	readonly ignoredMeta: readonly string[];
 	readonly emptyDirs: readonly string[];
@@ -61,6 +67,7 @@ export class ScannedRoot implements ScannedRootParts {
 	readonly exists: boolean;
 	readonly entries: readonly ScannedFile[];
 	readonly markers: readonly string[];
+	readonly removeMarkers: readonly RemoveMarker[];
 	readonly metaFiles: readonly string[];
 	readonly ignoredMeta: readonly string[];
 	readonly emptyDirs: readonly string[];
@@ -79,6 +86,7 @@ export class ScannedRoot implements ScannedRootParts {
 			exists: this.exists,
 			entries: this.entries,
 			markers: this.markers,
+			removeMarkers: this.removeMarkers,
 			metaFiles: this.metaFiles,
 			ignoredMeta: this.ignoredMeta,
 			emptyDirs: this.emptyDirs,
@@ -87,6 +95,39 @@ export class ScannedRoot implements ScannedRootParts {
 			unreadable: this.unreadable,
 			unsynced: this.unsynced,
 		} = parts);
+	}
+
+	private toParts(): ScannedRootParts {
+		return {
+			sourcePath: this.sourcePath,
+			exists: this.exists,
+			entries: this.entries,
+			markers: this.markers,
+			removeMarkers: this.removeMarkers,
+			metaFiles: this.metaFiles,
+			ignoredMeta: this.ignoredMeta,
+			emptyDirs: this.emptyDirs,
+			leftOut: this.leftOut,
+			oddNames: this.oddNames,
+			unreadable: this.unreadable,
+			unsynced: this.unsynced,
+		};
+	}
+
+	withoutRemoved(isRemoved: (relativePath: string) => boolean): ScannedRoot {
+		return new ScannedRoot(
+			{
+				...this.toParts(),
+				entries: this.entries.filter(
+					(entry) => !isRemoved(entry.relativePath)
+				),
+				markers: this.markers.filter((marker) => !isRemoved(marker)),
+				metaFiles: this.metaFiles.filter((meta) => !isRemoved(meta)),
+				emptyDirs: this.emptyDirs.filter((dir) => !isRemoved(dir)),
+			},
+			this.index,
+			this.fileAt
+		);
 	}
 
 	static missing(
@@ -101,6 +142,7 @@ export class ScannedRoot implements ScannedRootParts {
 				exists: false,
 				entries: [],
 				markers: [],
+				removeMarkers: [],
 				metaFiles: [],
 				ignoredMeta: [],
 				emptyDirs: [],
@@ -211,6 +253,7 @@ interface Walk {
 	readonly sourcePath: string;
 	readonly entries: ScannedFile[];
 	readonly markers: string[];
+	readonly removeMarkers: RemoveMarker[];
 	readonly metaFiles: string[];
 	readonly ignoredMeta: string[];
 	readonly emptyDirs: string[];
@@ -241,6 +284,7 @@ export class RootScanner {
 			sourcePath,
 			entries: [],
 			markers: [],
+			removeMarkers: [],
 			metaFiles: [],
 			ignoredMeta: [],
 			emptyDirs: [],
@@ -272,6 +316,11 @@ export class RootScanner {
 					compareByCodePoint(a.relativePath, b.relativePath)
 				),
 				markers: walk.markers.sort(),
+				removeMarkers: walk.removeMarkers.sort(
+					(a, b) =>
+						compareByCodePoint(a.relativeDir, b.relativeDir) ||
+						compareByCodePoint(a.targetName, b.targetName)
+				),
 				metaFiles: walk.metaFiles.sort(),
 				ignoredMeta: walk.ignoredMeta.sort(),
 				emptyDirs: walk.emptyDirs.sort(),
@@ -396,6 +445,7 @@ export class RootScanner {
 				leftOut,
 			});
 		const instanceNames: string[] = [];
+		let hasRemoveMarker = false;
 
 		const subdirs: string[] = [];
 		for (const [name, type] of kept) {
@@ -413,6 +463,17 @@ export class RootScanner {
 				const problem = PortableName.problemWith(name);
 				if (problem) odd(name, problem);
 			} else {
+				if (name.endsWith(RojoFile.REMOVE_SUFFIX)) {
+					hasRemoveMarker = true;
+					walk.removeMarkers.push({
+						relativeDir,
+						targetName: name.slice(
+							0,
+							-RojoFile.REMOVE_SUFFIX.length
+						),
+					});
+					continue;
+				}
 				const file = this.fileAt(joinPosix(dir, name));
 				const lowercased = file.lowercasedExtension;
 				if (file.ignoredBy) {
@@ -451,6 +512,7 @@ export class RootScanner {
 		if (
 			dir !== walk.sourcePath &&
 			instanceNames.length === 0 &&
+			!hasRemoveMarker &&
 			![...listing.keys()].some((name) =>
 				this.mounts.at(path.join(dir, name))
 			)

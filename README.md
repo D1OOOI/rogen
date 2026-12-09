@@ -1,34 +1,62 @@
 <p align="center">
-	<a href="https://rogen-roblox.vercel.app">
-		<picture>
-			<source media="(prefers-color-scheme: dark)" srcset="docs/public/icon.png" />
-			<img src="docs/public/icon-dark.png" alt="Rogen logo" width="160" />
-		</picture>
-	</a>
+ <a href="https://rogen-roblox.vercel.app">
+  <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="docs/public/icon.png" />
+   <img src="docs/public/icon-dark.png" alt="Rogen logo" width="160" />
+  </picture>
+ </a>
 </p>
 <h1 align="center">Rogen</h1>
 <p align="center">
-	<strong>A Rojo superset that keeps each feature's server and client code in one folder.</strong>
+ <strong>A Rojo superset that keeps each feature's server and client code in one folder.</strong>
 </p>
 <p align="center">
-	Rogen generates the Rojo project file from your file system, and sends each file to the right place in Studio.
+ Rogen generates the Rojo project file from your file system, and sends each file to the right place in Studio.
 </p>
 <p align="center">
-	<a href="https://www.npmjs.com/package/@ldgerrits/rogen"><img alt="Release candidate" src="https://img.shields.io/npm/v/@ldgerrits/rogen/next?style=flat-square&label=rc" /></a>
-	<a href="https://rogen-roblox.vercel.app/docs/v2"><img alt="Documentation" src="https://img.shields.io/badge/docs-website-blueviolet?style=flat-square" /></a>
-	<a href="https://github.com/LDGerrits/rogen/actions/workflows/test.yml"><img alt="Test coverage" src="https://img.shields.io/endpoint?style=flat-square&url=https%3A%2F%2Fraw.githubusercontent.com%2FLDGerrits%2Frogen%2Fbadges%2Fcoverage.json" /></a>
-	<a href="https://discord.com/channels/385151591524597761/1503801029232295996"><img alt="Discord" src="https://img.shields.io/badge/discord-chat-5865F2?style=flat-square&logo=discord&logoColor=white" /></a>
-	<a href="https://github.com/LDGerrits/rogen/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/LDGerrits/rogen?style=flat-square&logo=github" /></a>
-	<a href="https://luau.org"><img alt="Luau" src="https://img.shields.io/badge/Luau-00A2FF?style=flat-square&logo=luau&logoColor=white" /></a>
-	<a href="https://roblox-ts.com"><img alt="roblox-ts" src="https://img.shields.io/badge/roblox--ts-3178C6?style=flat-square&logo=typescript&logoColor=white" /></a>
+ <a href="https://www.npmjs.com/package/@ldgerrits/rogen"><img alt="Release candidate" src="https://img.shields.io/npm/v/@ldgerrits/rogen/next?style=flat-square&label=rc" /></a>
+ <a href="https://rogen-roblox.vercel.app/docs/v2"><img alt="Documentation" src="https://img.shields.io/badge/docs-website-blueviolet?style=flat-square" /></a>
+ <a href="https://github.com/LDGerrits/rogen/actions/workflows/test.yml"><img alt="Test coverage" src="https://img.shields.io/endpoint?style=flat-square&url=https%3A%2F%2Fraw.githubusercontent.com%2FLDGerrits%2Frogen%2Fbadges%2Fcoverage.json" /></a>
+ <a href="https://discord.com/channels/385151591524597761/1503801029232295996"><img alt="Discord" src="https://img.shields.io/badge/discord-chat-5865F2?style=flat-square&logo=discord&logoColor=white" /></a>
+ <a href="https://github.com/LDGerrits/rogen/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/LDGerrits/rogen?style=flat-square&logo=github" /></a>
+ <a href="https://luau.org"><img alt="Luau" src="https://img.shields.io/badge/Luau-00A2FF?style=flat-square&logo=luau&logoColor=white" /></a>
+ <a href="https://roblox-ts.com"><img alt="roblox-ts" src="https://img.shields.io/badge/roblox--ts-3178C6?style=flat-square&logo=typescript&logoColor=white" /></a>
 </p>
 
 <p align="center">
-	<picture>
-		<source media="(prefers-color-scheme: dark)" srcset="docs/public/readme/routing-dark.png" />
-		<img src="docs/public/readme/routing-light.png" alt="VS Code with an Inventory feature and rogen serve in its terminal, beside the Roblox Studio Explorer with each file where Rogen sent it" width="840" />
-	</picture>
+ <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/readme/routing-dark.png" />
+  <img src="docs/public/readme/routing-light.png" alt="VS Code with an Inventory feature and rogen serve in its terminal, beside the Roblox Studio Explorer with each file where Rogen sent it" width="840" />
+ </picture>
 </p>
+
+<hr />
+
+<p align="center">
+    <img alt="Fork Feature" src="https://img.shields.io/badge/FORK_FEATURE-.remove_markers-8957e5?style=flat-square" />
+    <img alt="Read-Only Safe" src="https://img.shields.io/badge/SOURCEPATHS-non--destructive-2ea043?style=flat-square" />
+</p>
+
+<h3 align="center">Remove shared folders or files with <code>.remove</code></h3>
+
+- **Drop a folder** → replace it in a later `sourcePath` with an **empty file** named `<FolderName>.remove` _(must be a file, not a directory)_.
+- **Drop a single file** → create an **empty file** named `<FileName>.remove` _(keep its full extension)_.
+
+```diff
+  src/
+  ├── shared/                     # 1st sourcePath (read-only / shared)
+- │   ├── LegacyShop/             # dropped entirely
+- │   │   └── ShopService.luau
+  │   └── Combat/
+- │       ├── Hitbox.luau         # dropped
++ │       └── Damage.luau         # kept
+  └── lobby/                      # 2nd sourcePath (overrides)
++     ├── LegacyShop.remove       # empty file -> removes LegacyShop/
+      └── Combat/
++         └── Hitbox.luau.remove  # empty file -> removes Hitbox.luau
+```
+
+<hr />
 
 ## Why Rogen?
 

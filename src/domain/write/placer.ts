@@ -56,9 +56,10 @@ export class Placer {
 			this.config.sourcePaths
 		);
 		if (sourcePathMounts.length > 0) return err(sourcePathMounts);
-		const roots = this.scan();
-		const unreadable = Placer.unreadableErrors(roots);
+		const rawRoots = this.scan();
+		const unreadable = Placer.unreadableErrors(rawRoots);
 		if (unreadable.length > 0) return err(unreadable);
+		const roots = Placer.withoutRemovedRoots(rawRoots);
 		const readings = new NameReadings(
 			keys,
 			this.layout.initNames,
@@ -134,6 +135,33 @@ export class Placer {
 				errors: routeErrors,
 			})
 		);
+	}
+
+	/**
+	 * A `Foo.remove` marker in any source path drops every entry whose path
+	 * under its source is `Foo` or lies below it. So `src/b/Foo.remove`
+	 * removes `src/a/Foo/*` and `src/a/Foo` from the merged tree without
+	 * touching the disk.
+	 */
+	private static withoutRemovedRoots(
+		roots: readonly ScannedRoot[]
+	): ScannedRoot[] {
+		const patterns = new Set<string>();
+		for (const root of roots)
+			for (const { relativeDir, targetName } of root.removeMarkers)
+				patterns.add(
+					relativeDir === ""
+						? targetName
+						: `${relativeDir}/${targetName}`
+				);
+		if (patterns.size === 0) return [...roots];
+		const isRemoved = (relative: string): boolean => {
+			for (const pattern of patterns)
+				if (relative === pattern || relative.startsWith(`${pattern}/`))
+					return true;
+			return false;
+		};
+		return roots.map((root) => root.withoutRemoved(isRemoved));
 	}
 
 	private fallbackRoute(): FallbackRoute | undefined {

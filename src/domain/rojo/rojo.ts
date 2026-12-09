@@ -79,6 +79,7 @@ export class RojoFile {
 	static readonly META_SUFFIX = ".meta.json";
 	static readonly META_SUFFIX_JSONC = ".meta.jsonc";
 	static readonly INIT_NAME = "init";
+	static readonly REMOVE_SUFFIX = ".remove";
 	static readonly INIT_META = `${RojoFile.INIT_NAME}${RojoFile.META_SUFFIX}`;
 	static readonly INIT_META_JSONC = `${RojoFile.INIT_NAME}${RojoFile.META_SUFFIX_JSONC}`;
 	/**
@@ -223,6 +224,7 @@ export class RojoFile {
 	}
 
 	get kind(): RojoFileKind | undefined {
+		if (this.name.endsWith(RojoFile.REMOVE_SUFFIX)) return undefined;
 		if (this.name.endsWith(".d.ts") || this.isMeta) return undefined;
 
 		if (COMPILER_EXTENSIONS.includes(path.extname(this.name)))
@@ -521,10 +523,11 @@ export function childrenBesideInit(
 	init: string,
 	fileNamed: (name: string) => RojoFile
 ): string[] {
-	return [...listing].flatMap(([name, type]) =>
-		isDirectoryType(type) ||
-		(name !== init && fileNamed(name).kind !== undefined)
+	return [...listing].flatMap(([name, type]) => {
+		if (name.endsWith(RojoFile.REMOVE_SUFFIX)) return [];
+		return isDirectoryType(type) ||
+			(name !== init && fileNamed(name).kind !== undefined)
 			? [name]
-			: []
-	);
+			: [];
+	});
 }

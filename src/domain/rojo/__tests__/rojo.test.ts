@@ -43,6 +43,8 @@ describe("domain/rojo/rojo", () => {
 				"Notes.md",
 				".server",
 				"README",
+				"Foo.remove",
+				"Bar.luau.remove",
 			])("should not read %s as an instance", (name) => {
 				expect(
 					new RojoFile(name, SyncRules.DEFAULT).kind

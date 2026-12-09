@@ -1003,6 +1003,35 @@ describe("RootScanner", () => {
 			});
 		});
 
+		describe(".remove markers", () => {
+			it("should record .remove files as removeMarkers and not as entries or unsynced", async () => {
+				await write(
+					"src/Foo.remove",
+					"src/Nested/Bar.luau.remove",
+					"src/Keep.luau"
+				);
+
+				const { roots, warnings } = await scan();
+
+				expect(files(roots[0])).toEqual(["script:Keep.luau"]);
+				expect(roots[0].unsynced).toEqual([]);
+				expect(roots[0].removeMarkers).toEqual([
+					{ relativeDir: "", targetName: "Foo" },
+					{ relativeDir: "Nested", targetName: "Bar.luau" },
+				]);
+				expect(warnings).toEqual([]);
+			});
+
+			it("should not mark a folder holding only a .remove marker as empty", async () => {
+				await write("src/Sub/Foo.remove");
+
+				const { roots, warnings } = await scan();
+
+				expect(roots[0].emptyDirs).toEqual([]);
+				expect(warnings).toEqual([]);
+			});
+		});
+
 		describe("indexing", () => {
 			it("should read only the index, not the file system", async () => {
 				await write("src/A.luau", "src/sub/B.luau");

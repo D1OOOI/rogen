@@ -331,6 +331,78 @@ describe("Placer", () => {
 		});
 	});
 
+	describe(".remove markers across source paths", () => {
+		let fs: MemoryFileSystemService;
+
+		const write = (...paths: string[]) => writeFiles(fs, ...paths);
+
+		const buildTree = async (sourcePaths: readonly string[]) =>
+			(
+				await prepareAndPlace(
+					fs,
+					configOf({
+						routes: SHARED_ROUTES,
+						sourcePaths: [...sourcePaths],
+					})
+				)
+			).unwrap();
+
+		beforeEach(() => {
+			fs = new MemoryFileSystemService();
+		});
+
+		it("should drop a folder from an earlier source path when a later source path has Foo.remove", async () => {
+			await write(
+				"core/Foo/Main.luau",
+				"core/Foo/Sub/Helper.luau",
+				"core/Keep.luau",
+				"lobby/Foo.remove"
+			);
+
+			const { placement, findings } = await buildTree([
+				abs("core"),
+				abs("lobby"),
+			]);
+
+			expect(placedLines(placement.files)).toEqual([
+				"/Keep.luau -> ReplicatedStorage/Keep",
+			]);
+			expect(findings.warnings).toEqual([]);
+		});
+
+		it("should drop a single file when Bar.luau.remove is present", async () => {
+			await write(
+				"core/Bar.luau",
+				"core/Stay.luau",
+				"lobby/Bar.luau.remove"
+			);
+
+			const { placement, findings } = await buildTree([
+				abs("core"),
+				abs("lobby"),
+			]);
+
+			expect(placedLines(placement.files)).toEqual([
+				"/Stay.luau -> ReplicatedStorage/Stay",
+			]);
+			expect(findings.warnings).toEqual([]);
+		});
+
+		it("should silently ignore a dangling .remove marker when the target does not exist", async () => {
+			await write("core/Keep.luau", "lobby/Missing.remove");
+
+			const { placement, findings } = await buildTree([
+				abs("core"),
+				abs("lobby"),
+			]);
+
+			expect(placedLines(placement.files)).toEqual([
+				"/Keep.luau -> ReplicatedStorage/Keep",
+			]);
+			expect(findings.warnings).toEqual([]);
+		});
+	});
+
 	describe("files read by the sync rules of the project", () => {
 		let fs: MemoryFileSystemService;
 
