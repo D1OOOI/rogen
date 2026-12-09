@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.0.0-rc.3-remove.1] - 2026-12-09
+
+### Added
+
+- Support `.remove` tombstone markers across `sourcePaths`.
+
 ## [2.0.0-rc.3] - 2026-12-07
 
 ### Changed

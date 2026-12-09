@@ -151,33 +151,3 @@ jobs:
                   prerelease: ${{ contains(github.ref_name, '-') }}
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-    # Last, since npm never accepts a version twice, while a failed GitHub release can be run again.
-    npm:
-        name: Stage on npm
-        needs: publish
-        runs-on: ubuntu-latest
-        permissions:
-            contents: read
-            id-token: write
-        steps:
-            - name: Checkout Code
-              uses: actions/checkout@v4
-
-            - name: Setup Node.js
-              uses: actions/setup-node@v4
-              with:
-                  node-version: 22
-                  cache: "npm"
-                  registry-url: "https://registry.npmjs.org"
-
-            # Staged publishing needs npm 11.15 or later; Node 22 ships npm 10.
-            - name: Update npm
-              run: npm install -g npm@11
-
-            - name: Install Dependencies
-              run: npm ci
-
-            # A pre-release goes to `next`, so `npm install` keeps giving the stable release.
-            - name: Stage
-              run: npm stage publish --provenance --tag ${{ contains(github.ref_name, '-') && 'next' || 'latest' }}
