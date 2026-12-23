@@ -33,6 +33,72 @@ describe("ConsolePromptService", () => {
 		});
 	});
 
+	describe("warm", () => {
+		it("should load the prompt library once, so that a question shows at once", async () => {
+			service.warm();
+			service.warm();
+
+			const asked = service.confirm({ message: "Go?" });
+			await terminal.press(KEY.enter);
+
+			expect(await asked).toBe(true);
+		});
+	});
+
+	describe("holdKeys", () => {
+		it("should take the keys raw while held, and let them go after", async () => {
+			const modes: boolean[] = [];
+			terminal.input.setRawMode = (mode: boolean) =>
+				void modes.push(mode);
+
+			const keys = service.holdKeys();
+			await terminal.press("x", KEY.enter);
+			keys[Symbol.dispose]();
+
+			expect(modes).toEqual([true, false]);
+			expect(keys.cancelled.aborted).toBe(false);
+			expect(terminal.input.listenerCount("data")).toBe(0);
+			expect(terminal.input.isPaused()).toBe(true);
+		});
+
+		it("should abort its signal on Ctrl+C", async () => {
+			using keys = service.holdKeys();
+			await terminal.press(KEY.ctrlC);
+
+			expect(keys.cancelled.aborted).toBe(true);
+			expect(keys.pressed.aborted).toBe(false);
+		});
+
+		it("should tell any other key from Ctrl+C", async () => {
+			using keys = service.holdKeys();
+			await terminal.press(KEY.enter);
+
+			expect(keys.pressed.aborted).toBe(true);
+			expect(keys.cancelled.aborted).toBe(false);
+		});
+
+		it.each([
+			["no one can answer", { interactive: false }],
+			["the input is not a terminal", { isTTY: false }],
+			["the input is raw already", { isRaw: true }],
+		])("should hold nothing where %s", (_case, setup) => {
+			const modes: boolean[] = [];
+			Object.assign(terminal.input, {
+				setRawMode: (mode: boolean) => void modes.push(mode),
+				...("isTTY" in setup && { isTTY: setup.isTTY }),
+				...("isRaw" in setup && { isRaw: setup.isRaw }),
+			});
+			const held = new ConsolePromptService({
+				...terminal,
+				interactive: !("interactive" in setup),
+				color: true,
+			}).holdKeys();
+			held[Symbol.dispose]();
+
+			expect(modes).toEqual([]);
+		});
+	});
+
 	describe("colours", () => {
 		const hintCode = "\u001b[2m";
 
@@ -113,6 +179,24 @@ describe("ConsolePromptService", () => {
 				.filter((line) => line.includes("scan"));
 			expect(lines.length).toBeGreaterThan(1);
 			for (const line of lines) expect(line).toMatch(/^│/);
+		});
+
+		it("should wrap a description to the terminal and keep each line's indent", async () => {
+			expect(service.detailWidth).toBeUndefined();
+			Object.assign(terminal.output, { columns: 30 });
+			const answer = service.confirm({
+				message: "Source paths",
+				description: `  ${Array(8).fill("scan").join(" ")}`,
+			});
+			await terminal.press(KEY.ctrlC);
+			await answer;
+
+			expect(
+				terminal.screen
+					.split("\n")
+					.filter((line) => line.includes("scan"))
+			).toEqual(["│    scan scan scan scan scan", "│    scan scan scan"]);
+			expect(service.detailWidth).toBe(27);
 		});
 
 		it("should show every choice's hint, not only the focused one", async () => {

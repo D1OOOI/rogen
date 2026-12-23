@@ -1,12 +1,33 @@
 import * as clack from "@clack/prompts";
 import { Writable } from "stream";
 import { stripVTControlCharacters } from "util";
+import { defanged, wrappedWords } from "../../base/strings.js";
+import { Styler } from "../../base/style.js";
 import {
 	AbstractLogService,
 	LogKind,
 	LogServiceOptions,
 } from "./abstract-log-service.js";
-import { OutputStream } from "./log-service.js";
+import { LogWait, OutputStream } from "./log-service.js";
+import { TerminalSplash } from "./terminal-splash.js";
+
+export const TERMINAL_WAIT_MS = 300;
+
+const ERASE_LINE = "\r\x1b[2K";
+const HIDE_CURSOR = "\x1b[?25l";
+const SHOW_CURSOR = "\x1b[?25h";
+const ERASE_DOWN = "\x1b[J";
+
+export const SPLASH_FRAMES = 20;
+export const SPLASH_FRAME_MS = 40;
+
+const FRAME_WIDTH = "│  ".length;
+
+interface Status {
+	readonly text: string;
+	detail?: string;
+	shown: boolean;
+}
 
 class Uncoloured extends Writable {
 	constructor(private readonly stream: NodeJS.WriteStream) {
@@ -23,6 +44,24 @@ class Uncoloured extends Writable {
 	}
 }
 
+const inlineStyled = (text: string, style: Styler) =>
+	text.replace(
+		/`([^`]+)`|\*\*([^*`]+)\*\*/g,
+		(_, code?: string, strong?: string) =>
+			code !== undefined ? style("cyan", code) : style("bold", strong!)
+	);
+
+const styledMarkdown = (markdown: string, style: Styler) =>
+	markdown
+		.split("\n")
+		.map((line) => {
+			const heading = /^#{1,6} (.*)$/.exec(line);
+			return heading
+				? style("bold", inlineStyled(heading[1], style))
+				: inlineStyled(line, style);
+		})
+		.join("\n");
+
 export class TerminalLogService extends AbstractLogService {
 	declare readonly _serviceBrand: undefined;
 
@@ -32,9 +71,12 @@ export class TerminalLogService extends AbstractLogService {
 		Record<"success" | "warning" | "error", string>
 	>;
 	private readonly outputs: Readonly<Record<OutputStream, Writable>>;
+	private readonly color: boolean;
+	private status?: Status;
 
 	constructor(options: LogServiceOptions = {}) {
 		super(options);
+		this.color = Boolean(options.color);
 		this.symbols = {
 			success: this.style("green", "✔"),
 			warning: this.style("yellow", "▲"),
@@ -48,13 +90,95 @@ export class TerminalLogService extends AbstractLogService {
 				};
 	}
 
+	protected override async drawSplash(
+		art: string,
+		signal?: AbortSignal
+	): Promise<void> {
+		const stream =
+			this.ownLines === "stderr" ? process.stderr : process.stdout;
+		const splash = new TerminalSplash(art);
+		if (!stream.isTTY || !splash.fits(stream.columns, stream.rows)) return;
+		const colorDepth = this.color ? stream.getColorDepth() : 1;
+		if (colorDepth < 8) {
+			stream.write(`\n${this.style("cyan", art)}\n\n`);
+			return;
+		}
+		const rewind = `${"\x1b[A".repeat(splash.height - 1)}\r`;
+		const fits = () => splash.fits(stream.columns, stream.rows);
+		const showCursor = () => stream.write(SHOW_CURSOR);
+		process.once("exit", showCursor);
+		try {
+			stream.write(`\n${HIDE_CURSOR}`);
+			for (
+				let frame = 1;
+				frame <= SPLASH_FRAMES && !signal?.aborted && fits();
+				frame++
+			) {
+				const progress = frame / (SPLASH_FRAMES + 1);
+				stream.write(`${splash.frame(colorDepth, progress)}${rewind}`);
+				await new Promise((resolve) =>
+					setTimeout(resolve, SPLASH_FRAME_MS)
+				);
+			}
+			stream.write(
+				fits() ? `${splash.frame(colorDepth)}\n\n` : ERASE_DOWN
+			);
+		} finally {
+			showCursor();
+			process.off("exit", showCursor);
+		}
+	}
+
+	protected override waitFor(text: string): LogWait {
+		if (!process.stderr.isTTY) return super.waitFor(text);
+		const status: Status = { text, shown: false };
+		this.status = status;
+		const timer = setTimeout(() => {
+			status.shown = true;
+			this.draw(status);
+		}, TERMINAL_WAIT_MS);
+		return {
+			detail: (line) => {
+				status.detail = line;
+				if (status.shown) this.draw(status);
+			},
+			[Symbol.dispose]: () => {
+				clearTimeout(timer);
+				if (this.status !== status) return;
+				this.status = undefined;
+				if (status.shown) process.stderr.write(ERASE_LINE);
+			},
+		};
+	}
+
+	private draw({ text, detail }: Status): void {
+		const line = defanged(
+			detail === undefined ? text : `${text} · ${detail}`
+		);
+		const width = Math.max((process.stderr.columns || 80) - 1, 1);
+		const fitted =
+			line.length > width ? `${line.slice(0, width - 1)}…` : line;
+		process.stderr.write(`${ERASE_LINE}${this.style("dim", fitted)}`);
+	}
+
 	protected write(kind: LogKind, stream: OutputStream, text: string): void {
+		const { status } = this;
+		if (!status?.shown) return this.writeLine(kind, stream, text);
+		process.stderr.write(ERASE_LINE);
+		this.writeLine(kind, stream, text);
+		this.draw(status);
+	}
+
+	private writeLine(kind: LogKind, stream: OutputStream, text: string): void {
 		const line = stream === "stderr" ? console.error : console.info;
 		const output = this.outputs[stream];
 		switch (kind) {
 			case "result":
 			case "annotation":
 				line(text);
+				return;
+			case "markdown":
+				line(this.color ? styledMarkdown(text, this.style) : text);
 				return;
 			case "note":
 			case "notice":
@@ -70,12 +194,14 @@ export class TerminalLogService extends AbstractLogService {
 		if (!this.framed) return this.writeUnframed(kind, line, text);
 		const { symbols } = this;
 		const nested = (message: string, symbol?: string) =>
-			clack.log.message(symbol ? `${symbol} ${message}` : message, {
+			clack.log.message(this.fitted(stream, message, symbol), {
 				spacing: 0,
 				output,
 			});
 		switch (kind) {
 			case "outro":
+				// A terminal echoes Ctrl+C as ^C on the line the frame closes on.
+				if (process[stream].isTTY) process[stream].write(ERASE_LINE);
 				clack.outro(text, { output });
 				break;
 			case "success":
@@ -96,6 +222,32 @@ export class TerminalLogService extends AbstractLogService {
 			default:
 				nested(text);
 		}
+	}
+
+	private fitted(
+		stream: OutputStream,
+		message: string,
+		symbol?: string
+	): string {
+		const { columns } =
+			stream === "stderr" ? process.stderr : process.stdout;
+		const under = symbol ? "  " : "";
+		return message
+			.split("\n")
+			.flatMap((line, at) => {
+				const own = /^ */.exec(line)![0];
+				const lead = at === 0 ? `${under}${own}` : own;
+				const first = at === 0 && symbol ? `${symbol} ${own}` : lead;
+				return (
+					columns
+						? wrappedWords(
+								line.slice(own.length),
+								columns - FRAME_WIDTH - lead.length
+							)
+						: [line.slice(own.length)]
+				).map((row, index) => `${index === 0 ? first : lead}${row}`);
+			})
+			.join("\n");
 	}
 
 	private writeUnframed(

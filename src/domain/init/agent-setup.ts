@@ -81,7 +81,8 @@ export class AgentSetup implements Setup<AgentChoices> {
 		const rulesPresent =
 			this.agentFile.hasBlock &&
 			this.questions.choices.agentRules === true;
-		const importing = rulesPresent ? imports : [];
+		const importing =
+			rulesPresent || (hook && this.agentFile.hasBlock) ? imports : [];
 		if (rules) builder.addAgentFile(this.agentFile, imports);
 		else builder.addAgentImports(importing);
 		builder.addAgentHook(this.hooks, hook);
@@ -89,7 +90,7 @@ export class AgentSetup implements Setup<AgentChoices> {
 			!hook &&
 			this.hooks.offered &&
 			!(
-				this.questions.customising &&
+				this.questions.customizing &&
 				this.questions.choices.agentHook === undefined
 			)
 		) {
@@ -99,23 +100,6 @@ export class AgentSetup implements Setup<AgentChoices> {
 				`${joinedWithAnd(agents)} ${one ? "is" : "are"} in use here. 'rogen init --agent-hook' adds a hook that reports Rogen's warnings when ${one ? "it ends its turn" : "they end their turn"}.`
 			);
 		}
-		const { restoring } = this.hooks;
-		builder.addSummary(
-			"Agents",
-			[
-				...(rules || this.agentFile.hasBlock
-					? [`rules in ${this.agentFile.blockFileName}`]
-					: []),
-				...(hook
-					? [`hook for ${this.hooks.agents.join(", ")}`]
-					: this.hooks.offered
-						? [`no hook for ${joinedWithAnd(this.hooks.agents)}`]
-						: []),
-				...(restoring.length > 0
-					? [`hook script restored for ${joinedWithAnd(restoring)}`]
-					: []),
-			].join(", ") || "none"
-		);
 		const { damaged } = this.agentFile;
 		if (damaged.length > 0 && !this.agentFile.hasBlock)
 			builder.addNote(
@@ -127,11 +111,9 @@ export class AgentSetup implements Setup<AgentChoices> {
 			);
 		if (rulesPresent)
 			builder.addNote(
-				importing.length > 0
-					? `Rogen's rules are in ${this.agentFile.blockFileName} already. Added an import of ${this.agentFile.fileName} to ${joinedWithAnd(importing.map(({ fileName }) => fileName))}.`
-					: `Rogen's rules are in ${this.agentFile.blockFileName} already. A 'rogen write' keeps them current.`
+				`Rogen's rules are in ${this.agentFile.blockFileName} already. A 'rogen write' keeps them current.`
 			);
-		const { registered } = this.hooks;
+		const { registered, restoring } = this.hooks;
 		if (this.questions.choices.agentHook && registered.length > 0)
 			builder.addNote(
 				`The Rogen hook is registered for ${joinedWithAnd(registered)} already.`

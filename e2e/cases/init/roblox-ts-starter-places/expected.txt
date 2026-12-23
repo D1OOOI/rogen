@@ -2,10 +2,9 @@ $ rogen init --non-interactive --skip-git --language roblox-ts --places
 exit 0
 stdout:
   rogen init
-  Starts from create-roblox-ts, which writes package.json and the compiler's settings.
   Syncing from out/lobby, where roblox-ts compiles to.
   Greeter sample in src/common, Welcome in src/lobby, Rojo's Baseplate in lobby.rogen.json.
-  Defaults: a place, the Greeter sample, agent rules. See 'rogen init --help' to change them.
+  Defaults: the Greeter sample, agent rules. See 'rogen init --help' to change them.
   Ran npm create roblox-ts@latest -- game --dir . --yes --git=false --skipBuild.
   Ran npm pkg set "scripts.build=rbxtsc -p tsconfig.lobby.json" "scripts.watch=rbxtsc -w -p tsconfig.lobby.json".
   Wrote lobby.project.json.
@@ -14,10 +13,13 @@ stdout:
     Run 'rogen plugin install' to install Rojo's Studio plugin.
     Run each in its own terminal:
       npm run watch
-      rogen serve lobby
+      rogen serve lobby --json
     In Studio, press Connect in the Rojo plugin.
-    See README.md for routes, the tree and adding a place.
-  Wrote 10 files.
+    README.md says where code goes and how to add a place.
+    'rogen serve' keeps running, so start it in the background.
+  Wrote 11 files.
+stderr:
+  lobby.rogen.json - warning: the tree mounts node_modules/@rbxts, which doesn't exist, so Rojo can't build or serve the project until it does. Install or compile what makes it, or remove the mount. (tree.mountMissing)
 
 ran:
   npm create roblox-ts@latest -- game --dir . --yes --git=false --skipBuild
@@ -47,42 +49,16 @@ lobby.rogen.json:
   "routes": {
     "server": "ServerScriptService",
     "client": "StarterPlayer/StarterPlayerScripts",
-    "shared": "ReplicatedStorage/shared",
-    "*": "ReplicatedStorage/shared"
+    "shared": "ReplicatedStorage/Shared",
+    "*": "ReplicatedStorage/Shared"
   },
   "compiledPath": "out/lobby",
   "tree": {
     "$className": "DataModel",
-    "Lighting": {
-      "$properties": {
-        "Ambient": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "Brightness": 2.0,
-        "GlobalShadows": true,
-        "Outlines": false,
-        "Technology": "Voxel"
-      }
-    },
-    "ReplicatedStorage": {
-      "rbxts_include": {
-        "node_modules": {
-          "$className": "Folder",
-          "@rbxts": {
-            "$path": "node_modules/@rbxts"
-          }
-        },
-        "$path": "include"
-      }
-    },
-    "SoundService": {
-      "$properties": {
-        "RespectFilteringEnabled": true
-      }
-    },
     "Workspace": {
+      "$properties": {
+        "FilteringEnabled": true
+      },
       "Baseplate": {
         "$className": "Part",
         "$properties": {
@@ -96,19 +72,45 @@ lobby.rogen.json:
           },
           "Locked": true,
           "Position": [
-            0.0,
-            -10.0,
-            0.0
+            0,
+            -10,
+            0
           ],
           "Size": [
-            512.0,
-            20.0,
-            512.0
+            512,
+            20,
+            512
           ]
         }
-      },
+      }
+    },
+    "Lighting": {
       "$properties": {
-        "FilteringEnabled": true
+        "Ambient": [
+          0,
+          0,
+          0
+        ],
+        "Brightness": 2,
+        "GlobalShadows": true,
+        "Outlines": false,
+        "Technology": "Voxel"
+      }
+    },
+    "SoundService": {
+      "$properties": {
+        "RespectFilteringEnabled": true
+      }
+    },
+    "ReplicatedStorage": {
+      "rbxts_include": {
+        "node_modules": {
+          "$className": "Folder",
+          "@rbxts": {
+            "$path": "node_modules/@rbxts"
+          }
+        },
+        "$path": "include"
       }
     }
   }

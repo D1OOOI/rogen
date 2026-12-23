@@ -5,30 +5,32 @@ import {
 } from "../../platform/diagnostics/diagnostic.js";
 import { ProcessService } from "../../platform/process/process-service.js";
 import { WriteDraft } from "../write/write-service.js";
-import { ServerFinder } from "../runner/server-finder.js";
+import { configFileName, projectStem } from "../config/config.js";
+import { RojoRunner } from "../runner/rojo-runner.js";
 import { InitPlan } from "./init-service.js";
 import { LiftComparison } from "./lift-comparison.js";
+import { FIX_OR_MOVE } from "./project-reader.js";
 import { narrowedNodeOf } from "./tree-plan.js";
 
 const SOURCEMAP_TIMEOUT_MS = 60_000;
 
 const DIFFERENCES_SHOWN = 8;
 
+const PARSE_FAILURE = "Error parsing Rojo project";
+
 export type LiftVerdict =
 	| { readonly kind: "same" }
 	| { readonly kind: "unchecked"; readonly note: string }
-	| { readonly kind: "differs"; readonly error: Diagnostic };
+	| { readonly kind: "differs" | "unreadable"; readonly error: Diagnostic };
 
-/**
- * Checks that the config init would write for a lifted project file builds
- * what Rojo builds from the file, so that any lift that moves a file is
- * refused, whatever its cause.
- */
 export class LiftCheck {
-	private sourcemap: Promise<string | LiftVerdict> | undefined;
+	private readonly sourcemaps = new Map<
+		string,
+		Promise<string | LiftVerdict>
+	>();
 
 	constructor(
-		private readonly finder: ServerFinder,
+		@RojoRunner private readonly finder: RojoRunner,
 		@ProcessService private readonly processService: ProcessService
 	) {}
 
@@ -37,7 +39,12 @@ export class LiftCheck {
 		file: string,
 		draft: WriteDraft
 	): Promise<LiftVerdict> {
-		const read = await (this.sourcemap ??= this.read(plan.directory, file));
+		let sourcemap = this.sourcemaps.get(file);
+		if (!sourcemap) {
+			sourcemap = this.read(plan.directory, file);
+			this.sourcemaps.set(file, sourcemap);
+		}
+		const read = await sourcemap;
 		if (typeof read !== "string") return read;
 		const comparison = LiftComparison.of(
 			read,
@@ -54,12 +61,18 @@ export class LiftCheck {
 					: []),
 			],
 			plan.warnings.flatMap((warning) => {
+				if (warning.resource !== file) return [];
 				const node = narrowedNodeOf(warning);
 				return node === undefined ? [] : [node];
 			})
 		);
 		if (!comparison) return { kind: "same" };
-		const selection = await draft.configService.select(plan.configs);
+		const config = configFileName(projectStem(path.basename(file)));
+		const selection = await draft.configService.select(
+			plan.configs.filter(
+				(configured) => path.posix.basename(configured) === config
+			)
+		);
 		if (selection.isErr()) return { kind: "same" };
 		const landings = await draft.writeService.landings(
 			selection.value,
@@ -100,11 +113,19 @@ export class LiftCheck {
 			["sourcemap", "--include-non-scripts", file],
 			{ cwd: directory, timeout: SOURCEMAP_TIMEOUT_MS }
 		);
-		return ran.isOk() && ran.value.code === 0
-			? ran.value.stdout
-			: {
-					kind: "unchecked",
-					note: `Rojo couldn't read ${file}, so init couldn't check that the lifted config builds what Rojo builds from it.`,
-				};
+		if (ran.isOk() && ran.value.code === 0) return ran.value.stdout;
+		if (ran.isOk() && ran.value.stderr.includes(PARSE_FAILURE))
+			return {
+				kind: "unreadable",
+				error: errorDiagnostic(
+					"init.projectUnreadable",
+					{ resource: path.join(directory, file) },
+					`Rojo can't parse this file, so it can't be lifted. ${FIX_OR_MOVE}`
+				),
+			};
+		return {
+			kind: "unchecked",
+			note: `Rojo couldn't read ${file}, so init couldn't check that the lifted config builds what Rojo builds from it.`,
+		};
 	}
 }

@@ -2,15 +2,25 @@ $ rogen init --non-interactive --dry-run
 exit 0
 stdout:
   rogen init
-  Lifting default.project.json into default.rogen.json, since Rogen replaces default.project.json on every write.
-  Left out ReplicatedStorage/Lib, since it points into src and Rogen generates that code now.
-  Defaults: a place, luau, a git repository, agent rules. See 'rogen init --help' to change them.
+  Defaults: luau, git, agent rules. See 'rogen init --help' to change them.
+  Luau, single place, from default.project.json
+  
+  src
+    server       → ServerScriptService
+    client       → StarterPlayer/StarterPlayerScripts
+    shared       → ReplicatedStorage/Shared
+    other files  → ReplicatedStorage/Lib
+  
+  Writes   default.rogen.json, .gitignore, AGENTS.md, rokit.toml
+  Replaces default.project.json
+  Runs     git init
   Would create .gitignore.
   Would create AGENTS.md.
   Would create rokit.toml.
   Would create default.rogen.json.
-  Would initialise a git repository.
-  Would write 4 files. Nothing was written.
+  Would initialize a git repository.
+  Would write default.project.json from default.rogen.json.
+  Would write 5 files. Nothing was written.
 
 ran:
   rojo --version

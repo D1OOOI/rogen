@@ -116,10 +116,12 @@ stderr:
 $ rogen write -h -h
 exit 0
 stdout:
-  rogen-write
   Writes the project file of every .rogen.json of the working directory, or of the configs you name,
   beside each (dist.rogen.json writes dist.project.json). A config that does not load does not stop
-  the others; the run then exits 1. A project file with no .rogen.json is left alone.
+  the others; the run then exits 1. With --watch, the configs that load are written and watched, and
+  one that does not is reported and written once it is fixed; when none loads, it exits 1. A project
+  file with no .rogen.json is left alone. Running it beside rogen write --watch or rogen serve is
+  safe: it writes only bytes that changed.
   
   USAGE:
       rogen write [OPTIONS] [PROJECT]...
@@ -128,7 +130,7 @@ stdout:
       <PROJECT>...    A folder, a .rogen.json file, or a name such as dist for dist.rogen.json.
   
   OPTIONS:
-          --color <COLOR>    Whether to colour the output. [default: auto] [possible values: auto,
+          --color <COLOR>    Whether to color the output. [default: auto] [possible values: auto,
                              always, never]
       -h, --help             Print help.
           --json             Print one JSON document instead of text.
@@ -155,10 +157,12 @@ stdout:
 $ rogen write --help --help
 exit 0
 stdout:
-  rogen-write
   Writes the project file of every .rogen.json of the working directory, or of the configs you name,
   beside each (dist.rogen.json writes dist.project.json). A config that does not load does not stop
-  the others; the run then exits 1. A project file with no .rogen.json is left alone.
+  the others; the run then exits 1. With --watch, the configs that load are written and watched, and
+  one that does not is reported and written once it is fixed; when none loads, it exits 1. A project
+  file with no .rogen.json is left alone. Running it beside rogen write --watch or rogen serve is
+  safe: it writes only bytes that changed.
   
   USAGE:
       rogen write [OPTIONS] [PROJECT]...
@@ -168,7 +172,7 @@ stdout:
                       Without one: every .rogen.json here.
   
   OPTIONS:
-          --color <COLOR>    Whether to colour the output. [default: auto] [possible values: auto,
+          --color <COLOR>    Whether to color the output. [default: auto] [possible values: auto,
                              always, never]
       -h, --help             Print help.
           --json             Print one JSON document instead of text.

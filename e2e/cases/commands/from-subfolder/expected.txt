@@ -8,12 +8,12 @@ exit 0
 stdout:
   rogen write
   Wrote ../../default.project.json.
-  Wrote 1 of 1 project file.
+  Done.
 
 $ rogen write ghost
 exit 1
 stderr:
-  error: "ghost" not found. Name a folder with a default.rogen.json, a .rogen.json file, or a *.project.json path.
+  error: "ghost" not found. Name a folder with a default.rogen.json, a name such as dist for dist.rogen.json, a .rogen.json file, or a *.project.json path.
 
 $ rogen check
 exit 1
@@ -23,7 +23,7 @@ stderr:
 $ rogen where Server/Save.luau
 exit 0
 stdout:
-  Server/Save.luau -> ServerScriptService/Inventory/Save · route Server (folder)
+  Server/Save.luau -> ServerScriptService/Inventory/Save · route Server by folder
     require(game:GetService("ServerScriptService").Inventory.Save)
 
 $ rogen write ../../default.project.json --json

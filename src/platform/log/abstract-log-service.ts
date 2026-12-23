@@ -17,11 +17,42 @@ import {
 	DiagnosticsPresentation,
 	LogLevel,
 	LogService,
+	LogWait,
+	NullLogWait,
 	OutputStream,
 } from "./log-service.js";
 
+export const PLAIN_WAIT_MS = 3_000;
+
+class LineWait implements LogWait {
+	private shown = false;
+	private readonly held: string[] = [];
+	private readonly timer: NodeJS.Timeout;
+
+	constructor(
+		text: string,
+		private readonly print: (line: string) => void
+	) {
+		this.timer = setTimeout(() => {
+			this.shown = true;
+			print(text);
+			for (const line of this.held.splice(0)) this.detail(line);
+		}, PLAIN_WAIT_MS);
+	}
+
+	detail(text: string): void {
+		if (this.shown) this.print(`  ${text}`);
+		else this.held.push(text);
+	}
+
+	[Symbol.dispose](): void {
+		clearTimeout(this.timer);
+	}
+}
+
 export type LogKind =
 	| "result"
+	| "markdown"
 	| "note"
 	| "notice"
 	| "intro"
@@ -52,6 +83,7 @@ export function streamOf(
 ): OutputStream {
 	switch (kind) {
 		case "result":
+		case "markdown":
 		case "note":
 			return "stdout";
 		case "notice":
@@ -148,7 +180,10 @@ export abstract class AbstractLogService implements LogService {
 	): void;
 
 	private emit(kind: LogKind, text: string): void {
-		this.put(kind, kind === "result" ? text : defanged(text));
+		this.put(
+			kind,
+			kind === "result" || kind === "markdown" ? text : defanged(text)
+		);
 	}
 
 	private put(kind: LogKind, text: string): void {
@@ -184,6 +219,10 @@ export abstract class AbstractLogService implements LogService {
 		if (this.level !== LogLevel.Off) this.emit("result", text);
 	}
 
+	markdown(text: string): void {
+		if (this.level !== LogLevel.Off) this.emit("markdown", text);
+	}
+
 	note(text: string): void {
 		if (this.level !== LogLevel.Off) this.emit("note", text);
 	}
@@ -191,6 +230,15 @@ export abstract class AbstractLogService implements LogService {
 	notice(text: string): void {
 		if (this.canLog(LogLevel.Info)) this.emit("notice", text);
 	}
+
+	async splash(art: string, signal?: AbortSignal): Promise<void> {
+		if (this.canLog(LogLevel.Info)) await this.drawSplash(art, signal);
+	}
+
+	protected async drawSplash(
+		_art: string,
+		_signal?: AbortSignal
+	): Promise<void> {}
 
 	intro(title: string): void {
 		if (!this.canLog(LogLevel.Info)) return;
@@ -214,6 +262,14 @@ export abstract class AbstractLogService implements LogService {
 
 	closeFrame(message: string): void {
 		if (this.frameOpen) this.outro(message);
+	}
+
+	wait(text: string): LogWait {
+		return this.canLog(LogLevel.Info) ? this.waitFor(text) : NullLogWait;
+	}
+
+	protected waitFor(text: string): LogWait {
+		return new LineWait(text, (line) => this.emit("notice", line));
 	}
 
 	diagnostics(

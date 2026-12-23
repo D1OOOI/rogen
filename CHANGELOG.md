@@ -6,11 +6,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [2.0.0-rc.3-remove.1] - 2026-12-09
+## [2.0.0] - 2026-12-20
+
+Rogen v2 is finally here! It's now a superset of Rojo, so the workflow feels
+seamless and familiar.
+
+v2 has been in the works for about six months. Thanks to everyone who tried
+the betas and release candidates!
+
+Coming from v1? Run `rogen init`, and see
+[Migrating from v1](https://rogen-roblox.vercel.app/docs/v1/migrating-to-v2).
 
 ### Added
+- Route a file by folder (`server/`), by name (`Save@server.luau`) or by
+  pattern (`*Controller`).
+- Every Rojo command works through Rogen, including `serve` and `syncback`.
+- Support for tools that turn your source into Luau, such as roblox-ts or
+  Darklua, through `compiledPath`.
+- `rogen init` starts a Luau or roblox-ts project, or adopts a Rojo project.
+- `rogen check` explains each problem and how to fix it, and `rogen where`
+  shows where a file lands and how to require it.
+- `AGENTS.md` tells coding agents where code goes, and a hook checks what
+  they changed.
+- A new docs site at [rogen-roblox.vercel.app](https://rogen-roblox.vercel.app).
 
-- Support `.remove` tombstone markers across `sourcePaths`.
+### Changed
+- **Breaking:** `default.rogen.json` replaces `.rogen.json`, with one config
+  for each place.
+- **Breaking:** Only the routes you declare exist, and a file no route covers
+  is left out with a warning.
+- **Breaking:** Only an `@` suffix routes a file by name, so
+  `CombatServer.luau` no longer goes to the server.
+- **Breaking:** When routes nest, the outermost one wins, not the deepest.
+- **Breaking:** Rogen needs Rojo 7.5.0 and Node 20.12, or newer.
+
+### Removed
+- **Breaking:** `rogen watch`. Use `rogen serve` instead.
 
 ## [2.0.0-rc.3] - 2026-12-07
 
@@ -148,11 +179,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** Only the routes you declare exist. A file that no route covers is left out with a warning, instead of going to `ReplicatedStorage`.
 - **Breaking:** A `^` file goes to the root of its route's target, not of the service.
 - **Breaking:** `rogen build -o` builds a place, as Rojo's does.
-- **Breaking:** Every command stops with `legacy.config` while a v1 `.rogen.json` is in the folder. See [Migrating from v1](https://rogen-roblox.vercel.app/docs/v2/migrating-from-v1) to move a project.
+- **Breaking:** Every command stops with `legacy.config` while a v1 `.rogen.json` is in the folder. See [Migrating from v1](https://rogen-roblox.vercel.app/docs/v1/migrating-to-v2) to move a project.
 
 ### Removed
 
-- **Breaking:** The 1.x config keys and flags. `source` is now `sourcePaths`, `aliases` and the built-in keywords are now `routes`, a mode's `build` is now `compiledPath`, and `project` is now the config's `tree`. `casing`, `unwrap`, `verbatim`, tags and modes are gone; [Migrating from v1](https://rogen-roblox.vercel.app/docs/v2/migrating-from-v1) says what replaces each.
+- **Breaking:** The 1.x config keys and flags. `source` is now `sourcePaths`, `aliases` and the built-in keywords are now `routes`, a mode's `build` is now `compiledPath`, and `project` is now the config's `tree`. `casing`, `unwrap`, `verbatim`, tags and modes are gone; [Migrating from v1](https://rogen-roblox.vercel.app/docs/v1/migrating-to-v2) says what replaces each.
 - **Breaking:** The `.structure`, `.sync`, `.verbatim` and `.unwrap` marker files.
 - **Breaking:** Several places from one config. Each place has a config of its own.
 - **Breaking:** `rogen watch` and `-w`. Use `rogen write --watch`, or `rogen serve`, which writes the project file on every change.
@@ -309,7 +340,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Routing files to Roblox services by folder name (`server`, `client`, `shared` or a service name) or by file-name suffix, and generating the Rojo project file from them.
 - Support for Luau, roblox-ts and Darklua.
 
-[unreleased]: https://github.com/LDGerrits/rogen/compare/v2.0.0-rc.3...HEAD
+[unreleased]: https://github.com/LDGerrits/rogen/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/LDGerrits/rogen/compare/v2.0.0-rc.3...v2.0.0
 [2.0.0-rc.3]: https://github.com/LDGerrits/rogen/compare/v2.0.0-rc.2...v2.0.0-rc.3
 [2.0.0-rc.2]: https://github.com/LDGerrits/rogen/compare/v2.0.0-rc.1...v2.0.0-rc.2
 [2.0.0-rc.1]: https://github.com/LDGerrits/rogen/compare/v2.0.0-beta.4...v2.0.0-rc.1

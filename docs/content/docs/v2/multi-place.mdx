@@ -3,7 +3,42 @@ title: Multi-Place Games
 description: Set up Rogen for a game with more than one place
 ---
 
-Each place has a config of its own, and shared code is a plain folder that every place lists in its `sourcePaths`. Where a place and the shared folder have a file at the same path, the place's file wins.
+Each place has a config of its own, and shared code is a plain folder that every place lists in its `sourcePaths`. Rogen merges that folder into each place, so shared features land beside the place's own, and a require never has to know which folder a file came from:
+
+<RouteFigure
+	disk={`
+  src/
+    common/
+      Greeter/
+        client/
+          Greeter.client.luau
+        server/
+          Greeter.server.luau
+        shared/
+          Greeting.luau
+    lobby/
+      Welcome/
+        server/
+          Welcome.server.luau
+`}
+	studio={`
+  ReplicatedStorage
+    Shared/
+      Greeter/
+        Greeting
+  ServerScriptService
+    Greeter/
+      Greeter
+    Welcome/
+      Welcome
+  StarterPlayer
+    StarterPlayerScripts
+      Greeter/
+        Greeter
+`}
+/>
+
+Where a place and the shared folder have a file at the same path, the place's file wins.
 
 ## Start a Multi-Place Game
 
@@ -23,16 +58,18 @@ In an empty folder, `rogen init --places` writes a first place, `lobby`, with it
 }
 ```
 
-There is no `default.rogen.json`, so name the place in each command. To serve two places at once, give the second its own `--port`:
+There is no `default.rogen.json`, so name the place in each command:
 
 ```bash
 rogen serve lobby
 rogen build lobby -o lobby.rbxl
 ```
 
+To serve two places at once, give the second its own port, as in `rogen serve match --port 34873`.
+
 ## Add a Place
 
-Copy the first config, then set its `"name"` to `"match"` and point `sourcePaths` at `src/match`. The copy carries the sample map in its tree:
+Copy the first config, sample map and all, then set its `"name"` to `"match"` and replace `src/lobby` in `sourcePaths` with `src/match`:
 
 ```bash
 cp lobby.rogen.json match.rogen.json
@@ -41,13 +78,13 @@ mkdir src/match && touch src/match/.gitkeep
 
 ## Move Rojo Places
 
-A Rojo game with places has a project file for each, such as `lobby.project.json`. `rogen init` lifts only `default.project.json` and leaves these alone, so `rogen serve lobby` still runs `lobby.project.json`.
+A Rojo game with several places has a project file for each, such as `lobby.project.json`. If there's no `default.project.json` beside them, `rogen init` turns each one into a config of its own, `lobby.rogen.json` from `lobby.project.json`.
 
-To move a place, copy its project file to `lobby.rogen.json`, add `sourcePaths` and `routes` as above, and remove the tree nodes that mount those source paths. `rogen write lobby` then writes `lobby.project.json`.
+If there is a `default.project.json`, `init` converts only that one and leaves the others alone. To move one of them, copy its project file to `lobby.rogen.json`, add `sourcePaths` and `routes` as above, and remove the tree nodes that mount those source paths. `rogen write lobby` then writes `lobby.project.json`.
 
 ## Editor
 
-luau-lsp reads one place at a time, so with Luau, `rogen init --places` pins it to the first place in `.vscode/settings.json`. To switch, change the place in its `generatorCommand`.
+luau-lsp reads one place at a time, so with Luau, `rogen init --places` pins it to the first place in `.vscode/settings.json`. To work on another place, change the place name in its `generatorCommand`.
 
 ## Places in roblox-ts
 
@@ -60,6 +97,7 @@ With `--language roblox-ts`, each place also gets a tsconfig that compiles the s
 		"rootDir": "src",
 		"rootDirs": ["src/common", "src/lobby"],
 		"outDir": "out/lobby",
+		"tsBuildInfoFile": "out/lobby/tsconfig.tsbuildinfo",
 		"composite": true
 	},
 	"include": ["src/common", "src/lobby"],
@@ -67,11 +105,12 @@ With `--language roblox-ts`, each place also gets a tsconfig that compiles the s
 }
 ```
 
-Keep `rootDir` at `src`, which holds both source paths, so the compiled files keep their folders. The root `tsconfig.json` holds the shared options and lists each place under `references`, so the editor checks a file against its own place. Rogen reads the `include` and `exclude` of the tsconfig whose `outDir` is a place's `compiledPath`, so a shared file that one place excludes, such as a test that runs in one place only, is left out of that place's project too.
+Keep `rootDir` at `src` so the compiled files keep their folders. The root `tsconfig.json` holds the shared options and lists each place under `references`, so the editor checks a file against its own place.
 
 To add a place, after copying the config as above:
 
 1. Set `"compiledPath"` in `match.rogen.json` to `out/match`.
 2. Copy `tsconfig.lobby.json` to `tsconfig.match.json` and change each `lobby` in it to `match`.
 3. Add `{ "path": "./tsconfig.match.json" }` to the `references` in `tsconfig.json`.
-4. Add ` && rbxtsc -p tsconfig.match.json` to the `build` script in `package.json`. `rbxtsc -w` runs until you stop it, so watch the new place from a terminal of its own with `npx rbxtsc -w -p tsconfig.match.json`.
+4. Run `rogen write match` to write `match.project.json`, which `rbxtsc` reads.
+5. Add ` && rbxtsc -p tsconfig.match.json` to the `build` script in `package.json`, and watch the place from a terminal of its own with `npx rbxtsc -w -p tsconfig.match.json`.

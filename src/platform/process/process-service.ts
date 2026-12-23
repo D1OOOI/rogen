@@ -32,6 +32,7 @@ export interface ExecOptions {
 	readonly cwd: string;
 	readonly timeout: number;
 	readonly signal?: AbortSignal;
+	readonly onStderrLine?: (line: string) => void;
 }
 
 /**

@@ -98,7 +98,7 @@ describe("help command", () => {
 			expect(
 				printed().trimEnd().split("\n\n").at(-1)?.replace(/\n/g, " ")
 			).toBe(
-				"Run 'rogen help <command>' for details on a command, 'rogen doc <topic>' to read a topic, and 'rogen help <code>' to explain a diagnostic code."
+				"Run 'rogen help <command>' for details on a command, 'rogen doc <topic>' to read a topic (routing, config, layout, output), and 'rogen help <code>' to explain a diagnostic code."
 			);
 			expect(printed()).not.toContain("Exit codes");
 		});
@@ -202,34 +202,49 @@ describe("help command", () => {
 				"EXAMPLES:",
 			]);
 			expect(printed().split("\n").slice(0, 2)).toEqual([
-				"rogen",
-				"A superset of Rojo that generates Rojo project files from your file system",
+				"A Rojo superset where each feature's code lives in one folder, from server to client.",
+				"",
 			]);
 			expect(section(printed(), "USAGE")).toEqual([
 				"    rogen [OPTIONS] <SUBCOMMAND>",
 			]);
 		});
 
-		it("should list the subcommands by name", async () => {
+		it("should list the subcommands in the order a project uses them", async () => {
 			await help();
 
 			const names = section(printed(), "SUBCOMMANDS").map(
 				(line) => line.trim().split(/\s+/)[0]
 			);
-			expect(names).toEqual([...registry.getCommands().keys()].sort());
+			expect(names).toEqual([
+				"init",
+				"serve",
+				"build",
+				"write",
+				"check",
+				"where",
+				"sourcemap",
+				"syncback",
+				"upload",
+				"plugin",
+				"fmt-project",
+				"doc",
+				"help",
+			]);
 		});
 
 		it("should list each subcommand with its summary on one line", async () => {
 			await help();
 
+			const byName = (a: string[], b: string[]) => (a[0] < b[0] ? -1 : 1);
 			expect(
-				section(printed(), "SUBCOMMANDS").map((line) =>
-					line.trim().split(/ {2,}/)
-				)
+				section(printed(), "SUBCOMMANDS")
+					.map((line) => line.trim().split(/ {2,}/))
+					.sort(byName)
 			).toEqual(
 				[...registry.getCommands().values()]
-					.sort((a, b) => (a.id < b.id ? -1 : 1))
 					.map((command) => [command.id, command.metadata.summary])
+					.sort(byName)
 			);
 		});
 
@@ -288,7 +303,7 @@ describe("help command", () => {
 			expect(
 				starts.find((line) => line.startsWith("config.unknownField"))
 			).toMatch(
-				/^config\.unknownField +error +The config has a key that is neither one of Rojo's/
+				/^config\.unknownField +error\/warning +The config has a key that is neither one of/
 			);
 			expect(
 				starts.find((line) =>
@@ -323,7 +338,7 @@ describe("help command", () => {
 			await help("build");
 
 			expect(printed().replace(/\n +/g, " ")).toMatch(
-				/--color <COLOR> +Whether to colour the output\. \[default: auto\] \[possible values: auto, always, never\]/
+				/--color <COLOR> +Whether to color the output\. \[default: auto\] \[possible values: auto, always, never\]/
 			);
 			expect(printed()).toMatch(/-o, --output <OUTPUT> /);
 		});
@@ -493,10 +508,8 @@ describe("help command", () => {
 		it("should print the command's usage and arguments", async () => {
 			await help("build");
 
-			const [head, usage] = printed().split("\n\n");
-			const [title, ...description] = head.split("\n");
-			expect(title).toBe("rogen-build");
-			expect(description.join(" ")).toBe(
+			const [description, usage] = printed().split("\n\n");
+			expect(description.split("\n").join(" ")).toBe(
 				registry.getCommand("build")?.metadata.description
 			);
 			expect(usage).toBe("USAGE:\n    rogen build [OPTIONS] [PROJECT]");
@@ -538,7 +551,15 @@ describe("help command", () => {
 				UsageError
 			);
 			expect((result as ResultError<Error>).error.message).toContain(
-				'Unknown command "prod"'
+				'Unknown command, topic or code "prod"'
+			);
+		});
+
+		it("should point to the codes that start with a name that is a code prefix", async () => {
+			const result = await help("route");
+
+			expect((result as ResultError<Error>).error.message).toBe(
+				"Unknown command, topic or code \"route\". Run 'rogen help codes route' for the codes that start with it."
 			);
 		});
 
@@ -546,7 +567,7 @@ describe("help command", () => {
 			const result = await help("bulid");
 
 			expect((result as ResultError<Error>).error.message).toBe(
-				"Unknown command \"bulid\". Did you mean 'rogen help build'?"
+				"Unknown command, topic or code \"bulid\". Did you mean 'rogen help build'?"
 			);
 		});
 	});

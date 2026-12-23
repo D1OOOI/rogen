@@ -19,16 +19,11 @@ export interface SyncTool {
 	readonly dataReplacement?: DataReplacement;
 }
 
-/**
- * The sources a place's compiler compiles into its compiled path. Rogen lists a
- * source it leaves out nowhere, since the compiler writes nothing for it.
- */
 export class CompilerScope {
 	static readonly ALL = new CompilerScope(() => true, []);
 
 	constructor(
 		private readonly compilesSource: (source: string) => boolean,
-		/** The files the scope was read from. */
 		readonly files: readonly string[]
 	) {}
 
@@ -104,6 +99,9 @@ interface PlannedAdditionToExistingFile extends PlannedFileFields {
 
 export type PlannedFile = PlannedNewFile | PlannedAdditionToExistingFile;
 
+export const isNewFile = (file: PlannedFile): file is PlannedNewFile =>
+	file.addition === undefined;
+
 export interface Mount {
 	readonly path: string;
 	readonly landing: string;
@@ -130,8 +128,6 @@ export interface Language {
 	readonly compiler?: Compiler;
 	readonly present: boolean;
 	readonly reservedFolders: readonly string[];
-	readonly sharedName: string;
-	/** A starter's folder that becomes an instance, such as a feature. */
 	featureName(word: string): string;
 
 	scaffolded?(): Language;

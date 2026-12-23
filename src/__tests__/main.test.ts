@@ -18,7 +18,12 @@ import {
 import { JsonOption } from "../platform/environment/args.js";
 import { Registry } from "../platform/registry/registry.js";
 import { MockLogService } from "../platform/log/__tests__/mock-log-service.js";
-import run, { UpdateNotice, isLongRunning } from "../main.js";
+import run, {
+	UpdateNotice,
+	VersionCheckProgress,
+	isLongRunning,
+} from "../main.js";
+import { VersionCheck } from "../domain/runner/version-check.js";
 
 const testCommand = (
 	id: string,
@@ -422,11 +427,31 @@ describe("isLongRunning", () => {
 });
 
 describe("UpdateNotice", () => {
-	it("should print the notice its check found", async () => {
+	it("should print the notice its check found, and only then mark it shown", async () => {
+		const logService = new MockLogService();
+		const order: string[] = [];
+		const markShown = async () => {
+			order.push(`marked after ${logService.texts("notice").length}`);
+		};
+
+		await new UpdateNotice(
+			Promise.resolve({ text: "Rogen 9.0.0 is out.", markShown }),
+			false,
+			logService
+		).print();
+
+		expect(logService.texts("notice")).toEqual(["Rogen 9.0.0 is out."]);
+		expect(order).toEqual(["marked after 1"]);
+	});
+
+	it("should finish quietly when marking the notice fails", async () => {
 		const logService = new MockLogService();
 
 		await new UpdateNotice(
-			Promise.resolve("Rogen 9.0.0 is out."),
+			Promise.resolve({
+				text: "Rogen 9.0.0 is out.",
+				markShown: () => Promise.reject(new Error("read-only")),
+			}),
 			false,
 			logService
 		).print();
@@ -450,5 +475,31 @@ describe("UpdateNotice", () => {
 		await new UpdateNotice(undefined, true, logService).print();
 
 		expect(logService.entries).toEqual([]);
+	});
+});
+
+describe("VersionCheckProgress", () => {
+	it("should wait while the check lasts, with what the program prints", () => {
+		const log = new MockLogService();
+		const shown: string[] = [];
+		let ended = false;
+		log.wait = (text) => {
+			shown.push(text);
+			return {
+				detail: (line) => shown.push(line),
+				[Symbol.dispose]: () => (ended = true),
+			};
+		};
+		const check = new VersionCheck();
+
+		new VersionCheckProgress(log).show(check);
+		check.print("Installing rojo v7.7.1...");
+		check.end();
+
+		expect(shown).toEqual([
+			"Waiting for Rojo…",
+			"Installing rojo v7.7.1...",
+		]);
+		expect(ended).toBe(true);
 	});
 });

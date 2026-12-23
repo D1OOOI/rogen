@@ -296,6 +296,21 @@ describe("write command", () => {
 		]);
 	});
 
+	it("should close with only the word that the line above doesn't say for one project file", async () => {
+		await fs.writeFile(abs("game.rogen.json"), config);
+		const { run, log } = commandHarness({ fs });
+		await run("write");
+		log.clear();
+
+		await run("write");
+
+		expect(log.lines).toEqual([
+			"intro: rogen write",
+			"success: game.project.json · unchanged",
+			"outro: Up to date.",
+		]);
+	});
+
 	it("should list a project file with no config in the --json document", async () => {
 		await fs.writeFile(abs("game.rogen.json"), config);
 		await fs.writeFile(abs("plain.project.json"), '{"name":"P","tree":{}}');
@@ -338,6 +353,22 @@ describe("write command", () => {
 		expect(log.texts("info")).toEqual([
 			"default.project.json · plain project, not written",
 		]);
+	});
+
+	it("should refuse a folder with a Rogen 1 config beside its project file", async () => {
+		await fs.writeFile(abs(".rogen.json"), '{"source":["src"]}');
+		await fs.writeFile(
+			abs("default.project.json"),
+			'{"name":"P","tree":{}}'
+		);
+		const { run } = commandHarness({ fs });
+
+		const result = await run("write");
+
+		expect(result.isErr()).toBe(true);
+		expect(JSON.stringify(result.isErr() && result.error)).toContain(
+			"legacy.config"
+		);
 	});
 
 	it("should say a named plain project is not written", async () => {

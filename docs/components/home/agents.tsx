@@ -1,44 +1,139 @@
-import { AgentWindows } from "./agent-windows";
-import { delay, MoreLink } from "./more-link";
+import type { CSSProperties } from "react";
+import {
+	Chevron,
+	FileIcon,
+	hasChildren,
+	IndentGuides,
+	VsCodeWindow,
+} from "../ide";
+import { AgentStack } from "./agent-windows";
+import { L, N, Name, pascal } from "./inventory";
+import { Cards, type Card } from "./cards";
+import { AGENTS } from "./copy";
+import { SectionHead } from "./section-head";
 
-const points = [
-	{
-		title: "One feature, one folder",
-		desc: "When an agent works on a feature, everything it needs is in one folder, from server to client. It spends its context on your task instead of searching the codebase.",
-	},
-	{
-		title: "Several agents at once",
-		desc: "Give each agent a feature. A lint rule catches any agent that makes one feature require another, and they never fight over a shared project file.",
-	},
+type Row = [name: string, depth: number, open?: boolean, git?: "M" | "A"];
+
+const FOLDER: Row[] = [
+	["src", 0, true],
+	["combat", 1],
+	["inventory", 1, true],
+	["inventory-hud@client.$", 2],
+	["inventory-service@server.$", 2],
+	["inventory-store@server.$", 2],
+	["item-catalog.$", 2],
+	["shop", 1],
 ];
+
+// What an agent changed for one task: every file in one feature's folder.
+const CHANGED: Row[] = [
+	["src", 0, true],
+	["combat", 1],
+	["inventory", 1, true],
+	["inventory-hud@client.$", 2, false, "M"],
+	["inventory-service@server.$", 2, false, "M"],
+	["inventory-store@server.$", 2],
+	["item-catalog.$", 2, false, "M"],
+	["item-sorting.$", 2, false, "A"],
+	["shop", 1],
+];
+
+function TreeVisual({ rows, agent }: { rows: Row[]; agent?: boolean }) {
+	const depths = rows.map(([, depth]) => ({ depth }));
+	const changed = new Set(
+		rows.flatMap(([, depth, , git], i) =>
+			git
+				? rows
+						.slice(0, i)
+						.filter(([, d]) => d < depth)
+						.map(([n]) => n)
+				: []
+		)
+	);
+	return (
+		<VsCodeWindow title="my-game" crop="explorer">
+			<ul className="ide-tree">
+				{rows.map(([name, depth, open, git], i) => {
+					const file = name.includes(".");
+					const both = (ext: string) => name.replace("$", ext);
+					const luau = pascal(both("luau"));
+					const side = name.includes("@client") ? "client" : "server";
+					return (
+						<li
+							key={name}
+							className={
+								agent && name === "inventory"
+									? "ag-feat"
+									: undefined
+							}
+							style={{ "--d": depth } as CSSProperties}
+						>
+							<IndentGuides depth={depth} />
+							{file ? (
+								<L
+									luau={
+										<>
+											<FileIcon name={luau} />
+											<Name name={luau} colour={side} />
+										</>
+									}
+									ts={
+										<>
+											<FileIcon name={both("ts")} />
+											<Name
+												name={both("ts")}
+												colour={side}
+											/>
+										</>
+									}
+								/>
+							) : (
+								<>
+									<Chevron
+										open={!!open && hasChildren(depths, i)}
+									/>
+									<span className="nm">
+										<N name={name} />
+									</span>
+								</>
+							)}
+							{agent && name === "inventory" && (
+								<b className="ag-cursor">Agent</b>
+							)}
+							{git && (
+								<b className={`ag-git ag-git-${git}`}>{git}</b>
+							)}
+							{!file && changed.has(name) && (
+								<b className="ag-git ag-git-dot" />
+							)}
+						</li>
+					);
+				})}
+			</ul>
+		</VsCodeWindow>
+	);
+}
+
+const visuals = [
+	<TreeVisual key="folder" rows={FOLDER} agent />,
+	<AgentStack key="stack" />,
+	<TreeVisual key="changes" rows={CHANGED} />,
+];
+const cards: Card[] = AGENTS.items.map((item, i) => ({
+	...item,
+	visual: visuals[i],
+}));
 
 export function Agents() {
 	return (
-		<section className="sec" aria-labelledby="ag-h">
+		<section className="sec agents" aria-labelledby="ag-h">
 			<div className="wrap">
-				<div className="cols ag-head">
-					<h2 id="ag-h" className="rv">
-						Built for agents
-					</h2>
-					<p className="lede rv" style={delay(80)}>
-						Coding agents find their way around a feature as easily
-						as you do.
-					</p>
-				</div>
-				<AgentWindows />
-				<div className="cols ag-pts">
-					{points.map((point, i) => (
-						<div
-							key={point.title}
-							className="rv"
-							style={delay(i * 80)}
-						>
-							<h3>{point.title}</h3>
-							<p>{point.desc}</p>
-						</div>
-					))}
-				</div>
-				<MoreLink href="/docs/v2/agents">Working with agents</MoreLink>
+				<SectionHead
+					id="ag-h"
+					label={AGENTS.label}
+					title={AGENTS.title}
+				/>
+				<Cards cards={cards} className="ag-cards" />
 			</div>
 		</section>
 	);

@@ -1,15 +1,23 @@
 import path from "path";
 import { formatJsonDocument } from "../../base/json.js";
 import { Result, err, ok } from "../../base/result.js";
-import { toPosix, toShellWord } from "../../base/path.js";
+import { toNative, toPosix, toShellWord } from "../../base/path.js";
 import { joinedWithAnd, plural } from "../../base/strings.js";
-import { WriteRun, ConfigOutcome, isFailed } from "../../domain/write/write.js";
+import { projectFileOf } from "../../domain/config/config.js";
+import {
+	WriteRun,
+	ConfigOutcome,
+	didWrite,
+	isFailed,
+} from "../../domain/write/write.js";
 import {
 	InitDecision,
 	InitPlan,
 	InitWritten,
 	NextSteps,
 } from "../../domain/init/init-service.js";
+import { InitSummary } from "../../domain/init/init-summary.js";
+import { isNewFile } from "../../domain/toolchain/toolchain.js";
 import { Diagnostic } from "../../platform/diagnostics/diagnostic.js";
 import { ReportedError } from "../../base/errors.js";
 import { OutputShape } from "../../platform/output/output-shape.js";
@@ -24,6 +32,7 @@ import {
 import { DiagnosticsError } from "../../platform/diagnostics/diagnostics-error.js";
 import { InstantiationService } from "../../platform/instantiation/instantiation-service.js";
 import { LogService } from "../../platform/log/log-service.js";
+import { configPath } from "../../platform/config/config-path.js";
 import { OutcomeLog } from "../write/outcome-log.js";
 import {
 	WriteEntry,
@@ -32,6 +41,16 @@ import {
 } from "../write/write-document.js";
 
 const S = OutputShape;
+
+const LOGO = [
+	"▄████████████▄",
+	"██ ▀██████████   ██████▄  ██████   ███████  ██████  ████████▄",
+	"██▄  ▀███▀▀▀██   ██      ██    ██ ██    ██ ██▄▄▄▄██ ██     ██",
+	"███▀  ▄██   ██   ██      ██    ██ ██    ██ ██▀▀▀▀▀▀ ██     ██",
+	"██  ▄█████████   ██       ██████   ███████  ███████ ██     ██",
+	"██▄███████████                          ██",
+	" ▀▀▀▀▀▀▀▀▀▀▀▀                      ██████",
+].join("\n");
 
 export const initDocumentShape = S.object({
 	changed: S.boolean,
@@ -60,6 +79,16 @@ export const initDocumentShape = S.object({
 				command: S.string,
 				outcome: S.enum("ran", "wouldRun", "failed", "skipped"),
 				error: S.optional(S.string),
+			})
+		)
+	),
+	liftedFrom: S.optional(S.array(S.string)),
+	routes: S.optional(
+		S.array(
+			S.object({
+				config: S.string,
+				sourcePaths: S.array(S.string),
+				routes: S.record(S.string),
 			})
 		)
 	),
@@ -92,9 +121,9 @@ const VALUE_NAMES: Record<
 > = {
 	kind: (kind) => `a ${kind}`,
 	language: (language) => String(language),
-	places: (several) => (several ? "several places" : "one place"),
+	places: (several) => (several ? "multi-place" : "a single place"),
 	sample: (sample) => (sample ? "the Greeter sample" : "no sample"),
-	skipGit: (skip) => (skip ? "no git" : "a git repository"),
+	skipGit: (skip) => (skip ? "no git" : "git"),
 	agentRules: (rules) => (rules ? "agent rules" : "no agent rules"),
 	agentHook: (hook) => (hook ? "the agent hook" : "no agent hook"),
 };
@@ -111,12 +140,16 @@ const asCommand = (
 
 const indent = (line: string) => `  ${line}`;
 
+const NAMED_FILES_AT_MOST = 3;
+
 const STUDIO_STEP = "In Studio, press Connect in the Rojo plugin.";
 
 const stepLines = ({ directory, setup, run, edits }: NextSteps): string[] => [
 	...(directory !== undefined
 		? [
-				"In each terminal, start in the project folder:",
+				run.length > 1
+					? "In each terminal, start in the project folder:"
+					: "Start in the project folder:",
 				indent(`cd ${toShellWord(directory)}`),
 			]
 		: []),
@@ -175,7 +208,14 @@ export class InitLog implements InitReporter {
 	}
 
 	private shown(name: string): string {
-		return this.within ? path.posix.join(this.within, name) : name;
+		return toNative(
+			this.within ? path.posix.join(this.within, name) : name
+		);
+	}
+
+	async welcome(signal: AbortSignal): Promise<void> {
+		await this.logService.splash(LOGO, signal);
+		if (!signal.aborted) this.intro();
 	}
 
 	intro(): void {
@@ -186,11 +226,20 @@ export class InitLog implements InitReporter {
 		this.within = toPosix(path.relative(this.cwd, plan.directory));
 		if (plan.asked) this.logService.info("");
 		for (const note of plan.notes) this.logService.info(note);
-		this.logService.diagnostics(warningsIn(plan));
+		if (!plan.reviewed) this.logService.diagnostics(warningsIn(plan));
 		if (plan.decided.length > 0)
 			this.logService.info(
-				`Defaults: ${plan.decided.map(describedChoice).join(", ")}. See 'rogen init --help' to change them.`
+				`Defaults: ${plan.decided
+					.filter(
+						({ question, value }) =>
+							question !== "kind" || value !== "place"
+					)
+					.map(describedChoice)
+					.join(", ")}. See 'rogen init --help' to change them.`
 			);
+		if (this.dryRun && !plan.reviewed)
+			for (const line of InitSummary.lines(plan))
+				this.logService.info(line);
 	}
 
 	written(written: InitWritten): void {
@@ -204,7 +253,7 @@ export class InitLog implements InitReporter {
 		}
 		if (item.kind === "git") {
 			this.logService.success(
-				`${this.dryRun ? "Would initialise" : "Initialised"} a git repository.`
+				`${this.dryRun ? "Would initialize" : "Initialized"} a git repository.`
 			);
 			return;
 		}
@@ -247,12 +296,16 @@ export class InitLog implements InitReporter {
 	}
 
 	planned(plan: InitPlan): Result<void, Error> {
+		for (const config of plan.configs)
+			this.logService.success(
+				`Would write ${projectFileOf(config)} from ${config}.`
+			);
 		const renames =
 			plan.moves.length > 0
 				? ` and make ${plural(plan.moves.length, "rename")}`
 				: "";
 		this.logService.outro(
-			`Would write ${plural(plan.files.length, "file")}${renames}. Nothing was written.`
+			`Would write ${plural(plan.files.length + plan.configs.length, "file")}${renames}. Nothing was written.`
 		);
 		return ok(undefined);
 	}
@@ -260,15 +313,15 @@ export class InitLog implements InitReporter {
 	done(plan: InitPlan, run: WriteRun, inCode: boolean): Result<void, Error> {
 		for (const outcome of run.outcomes)
 			this.outcomeLog.outcome(outcome, foundBy(outcome));
-		const files = plural(plan.files.length, "file");
+		const files = this.newFiles(plan, run);
 		if (run.errors.length > 0) {
 			const unwritable = run.errors.some(
 				({ code }) => code === "output.writeFailed"
 			);
 			this.logService.outro(
-				`Wrote ${files}, but ${inCode ? "errors in the code stop the project file" : "writing the project file failed"}.${
+				`Wrote ${files ?? plural(plan.files.length, "file")}, but ${inCode ? "errors in the code stop the project file" : "writing the project file failed"}.${
 					plan.liftedFrom
-						? ` ${plan.liftedFrom} is as it was, so Rojo still reads it.`
+						? ` ${joinedWithAnd(plan.liftedFrom)} ${plan.liftedFrom.length === 1 ? "is as it was, so Rojo still reads it" : "are as they were, so Rojo still reads them"}.`
 						: ""
 				} ${inCode || unwritable ? "Fix the errors above" : `Fix ${joinedWithAnd(run.outcomes.filter(isFailed).map(({ file }) => path.basename(file)))}`} and run 'rogen write'.`
 			);
@@ -277,8 +330,25 @@ export class InitLog implements InitReporter {
 		const steps = stepLines(plan.nextSteps);
 		if (steps.length > 0) this.logService.step("Next steps");
 		for (const line of steps) this.logService.info(line);
-		this.logService.outro(`Wrote ${files}.`);
+		this.logService.outro(
+			files !== undefined
+				? `Wrote ${files}.`
+				: plan.files.length > 0 || run.outcomes.some(didWrite)
+					? "Done."
+					: "Nothing to write."
+		);
 		return ok(undefined);
+	}
+
+	private newFiles(plan: InitPlan, run: WriteRun): string | undefined {
+		const unlisted = plan.files.filter(isNewFile);
+		if (unlisted.length === 0) return undefined;
+		if (unlisted.length <= NAMED_FILES_AT_MOST)
+			return joinedWithAnd(
+				unlisted.map(({ fileName }) => this.shown(fileName))
+			);
+		const projects = run.outcomes.filter(didWrite).length;
+		return plural(plan.files.length + projects, "file");
 	}
 }
 
@@ -306,6 +376,12 @@ interface InitDocument {
 		readonly outcome: "ran" | "wouldRun" | "failed" | "skipped";
 		readonly error?: string;
 	}[];
+	readonly liftedFrom?: readonly string[];
+	readonly routes?: readonly {
+		readonly config: string;
+		readonly sourcePaths: readonly string[];
+		readonly routes: Readonly<Record<string, string>>;
+	}[];
 	readonly decided?: readonly InitDecision[];
 	readonly error?: ErrorJson;
 	readonly projects?: readonly WriteEntry[];
@@ -319,6 +395,8 @@ export class InitJsonLog implements InitReporter {
 	private readonly files: InitFile[] = [];
 	private readonly directories: string[] = [];
 	private decided: readonly InitDecision[] = [];
+	private liftedFrom: readonly string[] = [];
+	private routes: NonNullable<InitDocument["routes"]> = [];
 	private git: "initialised" | "wouldInitialise" | "failed" | undefined;
 	private readonly commands: NonNullable<InitDocument["commands"]>[number][] =
 		[];
@@ -332,6 +410,29 @@ export class InitJsonLog implements InitReporter {
 
 	begin(plan: InitPlan): void {
 		this.decided = plan.decided;
+		this.liftedFrom = (plan.liftedFrom ?? []).map((file) =>
+			path.join(plan.directory, file)
+		);
+		this.routes = plan.summary.flatMap((row) =>
+			row.area === "Code"
+				? [
+						{
+							config: configPath(
+								this.cwd,
+								path.join(
+									plan.directory,
+									row.routes.config ??
+										path.basename(plan.configs[0])
+								)
+							),
+							sourcePaths: row.routes.sourcePaths.map((source) =>
+								path.join(plan.directory, source)
+							),
+							routes: row.routes.routes,
+						},
+					]
+				: []
+		);
 	}
 
 	written(written: InitWritten): void {
@@ -397,6 +498,7 @@ export class InitJsonLog implements InitReporter {
 	planned(plan: InitPlan): Result<void, Error> {
 		return this.print({
 			...this.writtenSoFar(),
+			...this.plannedFields(),
 			notes: plan.notes,
 			...warningsOf(plan, this.cwd),
 			nextSteps: plan.nextSteps,
@@ -411,12 +513,20 @@ export class InitJsonLog implements InitReporter {
 				...written,
 				changed: written.changed || projects.changed,
 				projects: projects.configs,
+				...this.plannedFields(),
 				notes: plan.notes,
 				...warningsOf(plan, this.cwd),
 				...(run.errors.length === 0 && { nextSteps: plan.nextSteps }),
 			},
 			DiagnosticsError.of(run.errors)
 		);
+	}
+
+	private plannedFields() {
+		return {
+			...(this.liftedFrom.length > 0 && { liftedFrom: this.liftedFrom }),
+			...(this.routes.length > 0 && { routes: this.routes }),
+		};
 	}
 
 	private print(

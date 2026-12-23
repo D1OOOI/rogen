@@ -6,19 +6,23 @@ import {
 	NETWORK_TIMEOUT_MS,
 	bundleCli,
 	discoverCases,
+	expectSameOutput,
 	needsNetwork,
 	needsShell,
 	runCase,
+	skipsWindows,
 } from "./harness.js";
 
 const LOCAL_TIMEOUT_MS = 60_000;
 
 const UPDATE = process.env.UPDATE_E2E === "1";
 const online = process.env.ROGEN_E2E_NETWORK === "1";
-const cases = discoverCases();
+const only = process.env.ROGEN_E2E_CASES?.split("\n");
+const cases = discoverCases().filter((name) => !only || only.includes(name));
 const downloading = cases.filter(needsNetwork);
 const local = cases.filter(
-	(name) => !downloading.includes(name) && !needsShell(name)
+	(name) =>
+		!downloading.includes(name) && !needsShell(name) && !skipsWindows(name)
 );
 
 describeWithRojo("end to end", () => {
@@ -54,7 +58,7 @@ describeWithRojo("end to end", () => {
 		async (name) => {
 			const { transcript, expected } = await transcriptOf(name);
 
-			expect(transcript).toBe(expected);
+			expectSameOutput(transcript, expected);
 		},
 		LOCAL_TIMEOUT_MS
 	);
@@ -65,7 +69,7 @@ describeWithRojo("end to end", () => {
 			async (name) => {
 				const { transcript, expected } = await transcriptOf(name);
 
-				expect(transcript).toBe(expected);
+				expectSameOutput(transcript, expected);
 			},
 			NETWORK_TIMEOUT_MS * 2
 		);
@@ -74,4 +78,6 @@ describeWithRojo("end to end", () => {
 			it.todo(`${name} (needs ROGEN_E2E_NETWORK=1)`);
 	for (const name of cases.filter(needsShell))
 		it.todo(`${name} (its fake programs are shell scripts)`);
+	for (const name of cases.filter(skipsWindows))
+		it.todo(`${name} (needs a file system Windows doesn't have)`);
 });

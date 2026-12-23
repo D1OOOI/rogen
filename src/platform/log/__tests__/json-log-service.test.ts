@@ -31,16 +31,19 @@ describe("JsonLogService", () => {
 
 	const printed = () => out.map((text) => JSON.parse(text));
 
-	it("should print the document on stdout and nothing else, debug lines included", () => {
+	it("should print the document on stdout and nothing else, debug lines included", async () => {
 		const logService = new JsonLogService();
 
+		await logService.splash("@@");
 		logService.intro("rogen build");
 		logService.step("12:04:31");
 		logService.info("Serving.");
 		logService.success("Wrote default.project.json.");
 		logService.outro("Built.");
 		logService.closeFrame("Stopped.");
+		logService.wait("Waiting").detail("Installing rojo");
 		logService.note("beside it");
+		logService.markdown("# Routing");
 		logService.notice("note: nope.luau: in no source path");
 		logService.warn("careful");
 		logService.error("Can't watch part of the project");

@@ -4,14 +4,16 @@ stdout:
   rogen init
   Wrote release.rogen.json, which is default.rogen.json that also leaves out **/*.spec.luau. Build it with 'rogen build release'.
   Didn't mount Packages, since it isn't installed. Once you run wally install, mount it at ReplicatedStorage/Packages.
-  Defaults: a place, luau, one place, agent rules. See 'rogen init --help' to change them.
+  Defaults: luau, agent rules. See 'rogen init --help' to change them.
   Wrote default.project.json.
   Next steps
     Run:
-      rogen serve
+      rogen serve --json
     In Studio, press Connect in the Rojo plugin.
-    Edit default.rogen.json and release.rogen.json, not their project files, which 'rogen write' replaces. Routes and the tree: https://rogen-roblox.vercel.app/docs/v2/routing
-  Wrote 3 files.
+    The project files are generated, so edit default.rogen.json and release.rogen.json.
+    Routing guide: https://rogen-roblox.vercel.app/docs/v2/routing
+    'rogen serve' keeps running, so start it in the background.
+  Wrote AGENTS.md, default.rogen.json and release.rogen.json.
 
 written:
   AGENTS.md

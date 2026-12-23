@@ -1,5 +1,6 @@
 import path from "path";
 import { NativeEnvironmentService } from "../../../platform/environment/native-environment-service.js";
+import { cleanProcess } from "../../../platform/environment/__tests__/clean-process.js";
 import { MemoryFileSystemService } from "../../../platform/file-system/memory-file-system-service.js";
 import { MockProcessService } from "../../../platform/process/__tests__/mock-process-service.js";
 import { MockPromptService } from "../../../platform/prompt/__tests__/mock-prompt-service.js";
@@ -10,7 +11,7 @@ import { ConfigChecks } from "../../config/config-checks.js";
 
 const directory = path.resolve("/mock/my-game");
 
-describe("init for several places", () => {
+describe("init for a multi-place game", () => {
 	let fileSystem: MemoryFileSystemService;
 	let processes: MockProcessService;
 
@@ -26,8 +27,11 @@ describe("init for several places", () => {
 		await fileSystem.createDirectory(directory);
 	});
 
-	const serviceFor = () => {
-		const environmentService = new NativeEnvironmentService({}, directory);
+	const serviceFor = (isTerminal = true) => {
+		const environmentService = new NativeEnvironmentService({}, directory, {
+			...cleanProcess,
+			isTerminal,
+		});
 		return initServiceOf(
 			fileSystem,
 			new MockPromptService([], false),
@@ -115,7 +119,8 @@ describe("init for several places", () => {
 
 			expect(fileOf(planned, "README.md")).toBeUndefined();
 			expect(planned.nextSteps.edits).toEqual([
-				"Edit lobby.rogen.json, not lobby.project.json, which 'rogen write' replaces. Routes and the tree: https://rogen-roblox.vercel.app/docs/v2/multi-place",
+				"lobby.project.json is generated, so edit lobby.rogen.json.",
+				"Multi-place guide: https://rogen-roblox.vercel.app/docs/v2/multi-place",
 			]);
 		});
 
@@ -133,7 +138,7 @@ describe("init for several places", () => {
 
 			expect(planned.nextSteps.run).toEqual(["rogen serve lobby"]);
 			expect(planned.nextSteps.edits).toEqual([
-				"See README.md for routes, the tree and adding a place.",
+				"README.md says where code goes and how to add a place.",
 			]);
 		});
 
@@ -202,7 +207,7 @@ describe("init for several places", () => {
 			expect(result.isErr()).toBe(true);
 		});
 
-		it("should say only a new roblox-ts project starts with places when the folder already is one", async () => {
+		it("should say only a new roblox-ts project starts multi-place when the folder already is one", async () => {
 			await put("tsconfig.json", "{}");
 			await put("package.json", '{"devDependencies":{"roblox-ts":"1"}}');
 
@@ -212,7 +217,7 @@ describe("init for several places", () => {
 			});
 
 			expect(result.isErr() && result.error.message).toContain(
-				"--places starts a new roblox-ts project with places, and this folder already has one."
+				"--places starts a new multi-place roblox-ts project, and this folder already has one."
 			);
 		});
 
@@ -278,7 +283,15 @@ describe("init for several places", () => {
 
 			expect(result.summary).toContainEqual({
 				area: "Code",
-				text: "src/common, src/lobby → server, client, shared; other files to ReplicatedStorage/shared",
+				routes: {
+					sourcePaths: ["src/common", "src/lobby"],
+					routes: {
+						server: "ServerScriptService",
+						client: "StarterPlayer/StarterPlayerScripts",
+						shared: "ReplicatedStorage/Shared",
+						"*": "ReplicatedStorage/Shared",
+					},
+				},
 			});
 		});
 
@@ -376,7 +389,7 @@ describe("init for several places", () => {
 			const result = await planned();
 
 			expect(result.nextSteps.edits).toEqual([
-				"See README.md for routes, the tree and adding a place.",
+				"README.md says where code goes and how to add a place.",
 			]);
 		});
 

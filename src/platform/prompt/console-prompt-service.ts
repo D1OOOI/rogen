@@ -1,8 +1,11 @@
 import type { Prompt } from "@clack/core";
 import { Readable, Writable } from "stream";
+import { wrappedWords } from "../../base/strings.js";
 import { Styler, style, unstyled } from "../../base/style.js";
 import {
 	ConfirmPromptOptions,
+	KeyHold,
+	NullKeyHold,
 	PromptChoice,
 	PromptDetails,
 	PromptService,
@@ -11,18 +14,27 @@ import {
 
 type State = Prompt<unknown>["state"];
 
+const GUTTER = "│  ".length;
+const CTRL_C = 3;
+
+type KeyboardInput = Readable &
+	Partial<Pick<NodeJS.ReadStream, "isTTY" | "isRaw" | "setRawMode">>;
+
 /**
  * Loaded when a prompt is shown: the library styles text as it loads, and Node
  * warns about `NO_COLOR` beside `FORCE_COLOR` the first time anything is styled.
  */
-async function loadClack() {
+async function importClack() {
 	return {
 		...(await import("@clack/core")),
 		...(await import("@clack/prompts")),
 	};
 }
 
-type Clack = Awaited<ReturnType<typeof loadClack>>;
+type Clack = Awaited<ReturnType<typeof importClack>>;
+
+let loading: Promise<Clack> | undefined;
+const loadClack = () => (loading ??= importClack());
 
 const choiceText = <T extends string>(
 	{ label, hint }: PromptChoice<T>,
@@ -36,7 +48,6 @@ interface Frame {
 	readonly details: PromptDetails;
 	readonly body: readonly string[];
 	readonly answer: string;
-	readonly footer?: readonly string[];
 }
 
 function drawFrame(
@@ -69,15 +80,25 @@ function drawFrame(
 		].join("\n");
 	}
 
+	const { columns } = output as { columns?: number };
+	const fit = (line: string) => {
+		if (!columns) return [line];
+		const own = /^ */.exec(line)![0];
+		return wrappedWords(
+			line.slice(own.length),
+			columns - GUTTER - own.length
+		).map((row) => `${own}${row}`);
+	};
 	const detailLines = [details.description, details.hint]
 		.filter((text): text is string => text !== undefined)
 		.flatMap((text) => text.split("\n"))
+		.flatMap(fit)
 		.map((line) => wrap(dim(line), bar));
 	return `${[
 		...head,
 		...detailLines,
 		...frame.body.map((line) => `${bar}${line}`),
-		...(frame.footer ?? [style("cyan", S_BAR_END)]),
+		style("cyan", S_BAR_END),
 	].join("\n")}\n`;
 }
 
@@ -107,6 +128,40 @@ export class ConsolePromptService implements PromptService {
 		this.streams = { input, output };
 		this.isInteractive = interactive;
 		this.style = color ? style : unstyled;
+	}
+
+	get detailWidth(): number | undefined {
+		const { columns } = this.streams.output as { columns?: number };
+		return columns ? columns - GUTTER : undefined;
+	}
+
+	warm(): void {
+		void loadClack();
+	}
+
+	// A terminal in raw mode neither echoes keys nor turns Ctrl+C into SIGINT.
+	holdKeys(): KeyHold {
+		const input: KeyboardInput = this.streams.input;
+		const { setRawMode } = input;
+		if (!this.isInteractive || !input.isTTY || input.isRaw || !setRawMode)
+			return NullKeyHold;
+		const cancelled = new AbortController();
+		const pressed = new AbortController();
+		const onData = (data: Buffer) => {
+			if (data.includes(CTRL_C)) cancelled.abort();
+			else pressed.abort();
+		};
+		setRawMode.call(input, true);
+		input.on("data", onData);
+		return {
+			cancelled: cancelled.signal,
+			pressed: pressed.signal,
+			[Symbol.dispose]: () => {
+				input.off("data", onData);
+				setRawMode.call(input, false);
+				input.pause();
+			},
+		};
 	}
 
 	// The prompt library never settles when the input ends or Ctrl+D closes it.
@@ -174,11 +229,9 @@ export class ConsolePromptService implements PromptService {
 	): Promise<T | undefined> {
 		const clack = await loadClack();
 		const {
-			SELECT_INSTRUCTIONS,
 			S_RADIO_ACTIVE,
 			S_RADIO_INACTIVE,
 			SelectPrompt,
-			formatInstructionFooter,
 			isCancel,
 			limitOptions,
 		} = clack;
@@ -210,10 +263,6 @@ export class ConsolePromptService implements PromptService {
 							details: options,
 							body: rows,
 							answer: this.options[this.cursor]?.label ?? "",
-							footer: formatInstructionFooter(
-								SELECT_INSTRUCTIONS,
-								true
-							),
 						},
 						style
 					);

@@ -1,3 +1,4 @@
+import { Disposable } from "../../base/disposable.js";
 import { Diagnostic } from "../diagnostics/diagnostic.js";
 import { createDecorator } from "../instantiation/instantiation.js";
 
@@ -17,6 +18,15 @@ export interface DiagnosticsPresentation {
 	readonly asResult?: true;
 }
 
+export interface LogWait extends Disposable {
+	detail(text: string): void;
+}
+
+export const NullLogWait: LogWait = Object.freeze({
+	detail: () => {},
+	[Symbol.dispose]: () => {},
+});
+
 export interface LogService {
 	readonly _serviceBrand: undefined;
 
@@ -27,13 +37,16 @@ export interface LogService {
 	trace(message: string, ...args: unknown[]): void;
 
 	result(text: string): void;
+	markdown(text: string): void;
 	note(text: string): void;
 	notice(text: string): void;
+	splash(art: string, signal?: AbortSignal): Promise<void>;
 	intro(title: string): void;
 	step(title: string): void;
 	success(message: string): void;
 	outro(message: string): void;
 	closeFrame(message: string): void;
+	wait(text: string): LogWait;
 	diagnostics(
 		found: readonly Diagnostic[],
 		how?: DiagnosticsPresentation

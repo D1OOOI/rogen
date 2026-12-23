@@ -3,21 +3,21 @@ exit 0
 stdout:
   rogen write
   Wrote dist.project.json.
-  Wrote 1 of 1 project file.
+  Done.
 
 $ rogen write release.project.json
 exit 0
 stdout:
   rogen write
   Wrote release.project.json.
-  Wrote 1 of 1 project file.
+  Done.
 
 $ rogen write default.project.json
 exit 0
 stdout:
   rogen write
   Wrote default.project.json.
-  Wrote 1 of 1 project file.
+  Done.
 
 $ rogen write dist.rogen.json --json
 exit 0
@@ -38,12 +38,12 @@ stdout:
 $ rogen write nope
 exit 1
 stderr:
-  error: "nope" not found. Name a folder with a default.rogen.json, a .rogen.json file, or a *.project.json path.
+  error: "nope" not found. Name a folder with a default.rogen.json, a name such as dist for dist.rogen.json, a .rogen.json file, or a *.project.json path.
 
 $ rogen write nope.project.json
 exit 1
 stderr:
-  error: "nope.project.json" not found. Name a folder with a default.rogen.json, a .rogen.json file, or a *.project.json path.
+  error: "nope.project.json" not found. Name a folder with a default.rogen.json, a name such as dist for dist.rogen.json, a .rogen.json file, or a *.project.json path.
 
 written:
   default.project.json

@@ -2,11 +2,13 @@ import { toShellWord } from "../../../base/path.js";
 import { jest } from "@jest/globals";
 import path from "path";
 import "../init-command.js";
+import { RojoServer } from "../../../domain/runner/rojo-server.js";
 import { commandHarness } from "../../__tests__/command-harness.js";
 import { CancelledError, UsageError } from "../../../base/errors.js";
 import { Result, ResultError, err } from "../../../base/result.js";
 import { configStructure } from "../../../domain/config/config-structure.js";
 import { NativeEnvironmentService } from "../../../platform/environment/native-environment-service.js";
+import { cleanProcess } from "../../../platform/environment/__tests__/clean-process.js";
 import {
 	FileSystemService,
 	FileType,
@@ -52,7 +54,8 @@ describe("init command", () => {
 		options: CommandLine["options"] = {},
 		positionals: string[] = [],
 		processes: MockProcessService = readyProcesses(),
-		lifecycle: MockLifecycleService = new MockLifecycleService()
+		lifecycle: MockLifecycleService = new MockLifecycleService(),
+		processContext: typeof cleanProcess = cleanProcess
 	) => {
 		const harness = commandHarness({
 			cwd,
@@ -61,7 +64,11 @@ describe("init command", () => {
 			fs: memFs,
 			log,
 			prompt,
-			environment: new NativeEnvironmentService(options, cwd),
+			environment: new NativeEnvironmentService(
+				options,
+				cwd,
+				processContext
+			),
 		});
 		return harness.run("init", {
 			positionals,
@@ -156,15 +163,33 @@ describe("init command", () => {
 						config: "default.rogen.json",
 						projectFile: path.join(cwd, "default.project.json"),
 						outcome: "wrote",
-						diagnostics: [],
+						diagnostics: [
+							expect.objectContaining({
+								code: "tree.mountMissing",
+							}),
+						],
+					},
+				],
+				routes: [
+					{
+						config: "default.rogen.json",
+						sourcePaths: [path.join(cwd, "src")],
+						routes: {
+							server: "ServerScriptService",
+							client: "StarterPlayer/StarterPlayerScripts",
+							shared: "ReplicatedStorage/Shared",
+							"*": "ReplicatedStorage/Shared",
+						},
 					},
 				],
 				notes: ["Syncing from out, where roblox-ts compiles to."],
 				nextSteps: {
 					setup: [],
-					run: ["npx rbxtsc -w", "rogen serve"],
+					run: ["npx rbxtsc -w", "rogen serve --json"],
 					edits: [
-						"Edit default.rogen.json, not default.project.json, which 'rogen write' replaces. Routes and the tree: https://rogen-roblox.vercel.app/docs/v2/routing",
+						"default.project.json is generated, so edit default.rogen.json.",
+						"Routing guide: https://rogen-roblox.vercel.app/docs/v2/routing",
+						"'rogen serve' keeps running, so start it in the background.",
 					],
 				},
 			});
@@ -238,7 +263,7 @@ describe("init command", () => {
 				"Use tabs.\n\n@AGENTS.md\n"
 			);
 			expect(logService.lines).toContain(
-				"info: Rogen's rules are in AGENTS.md already. Added an import of AGENTS.md to CLAUDE.md."
+				"info: Rogen's rules are in AGENTS.md already. A 'rogen write' keeps them current."
 			);
 		});
 
@@ -300,7 +325,7 @@ describe("init command", () => {
 			expect(
 				logService.lines.find((line) => line.includes("Defaults:"))
 			).toBe(
-				"info: Defaults: a place, luau, one place, the Greeter sample, a git repository, agent rules. See 'rogen init --help' to change them."
+				"info: Defaults: luau, a single place, the Greeter sample, git, agent rules. See 'rogen init --help' to change them."
 			);
 		});
 	});
@@ -314,14 +339,15 @@ describe("init command", () => {
 			expect(logService.lines).toEqual([
 				"intro: rogen init",
 				`info: Greeter sample in ${path.join("src", "Greeter")}, Rojo's Baseplate in default.rogen.json.`,
-				"info: Defaults: a place, luau, one place, the Greeter sample, a git repository, agent rules. See 'rogen init --help' to change them.",
+				"info: Defaults: luau, a single place, the Greeter sample, git, agent rules. See 'rogen init --help' to change them.",
 				"success: Wrote default.project.json.",
 				"step: Next steps",
 				"info: Run:",
-				"info:   rogen serve",
+				"info:   rogen serve --json",
 				"info: In Studio, press Connect in the Rojo plugin.",
-				"info: See README.md for routes and the tree.",
-				"outro: Wrote 7 files.",
+				"info: README.md says where code goes.",
+				"info: 'rogen serve' keeps running, so start it in the background.",
+				"outro: Wrote 8 files.",
 			]);
 		});
 	});
@@ -374,7 +400,7 @@ describe("init command", () => {
 				await memFs.exists(path.join(cwd, "default.rogen.json"))
 			).toBe(true);
 			expect(logService.lines.join("\n")).toContain(
-				'src/Save.Server.luau (write "Save@server.luau", or "Save.server.luau" for a Script)'
+				`${path.normalize("src/Save.Server.luau")} (write "Save@server.luau", or "Save.server.luau" for a Script)`
 			);
 			expect(logService.lines.at(-1)).toContain(
 				"Fix the errors above and run 'rogen write'."
@@ -483,7 +509,7 @@ describe("init command", () => {
 			await withHook(logService);
 
 			expect(logService.lines).toContain(
-				"success: Added the Rogen hook to .codex/hooks.json."
+				`success: Added the Rogen hook to ${path.normalize(".codex/hooks.json")}.`
 			);
 			expect(
 				(await readJson(".codex/hooks.json")).hooks.Stop
@@ -569,7 +595,16 @@ describe("init command", () => {
 			expect(logService.lines).toEqual([
 				"intro: rogen init",
 				`info: Greeter sample in ${path.join("src", "Greeter")}, Rojo's Baseplate in default.rogen.json.`,
-				"info: Defaults: a place, luau, one place, the Greeter sample, a git repository, agent rules. See 'rogen init --help' to change them.",
+				"info: Defaults: luau, a single place, the Greeter sample, git, agent rules. See 'rogen init --help' to change them.",
+				"info: Luau, single place, with the Greeter sample",
+				"info: ",
+				"info: src",
+				"info:   server       → ServerScriptService",
+				"info:   client       → StarterPlayer/StarterPlayerScripts",
+				"info:   shared       → ReplicatedStorage/Shared",
+				"info:   other files  → ReplicatedStorage/Shared",
+				"info: ",
+				"info: Writes   default.rogen.json, .gitignore, README.md, AGENTS.md, src/",
 				"success: Would create .gitignore.",
 				"success: Would create src/Greeter/shared/Greeting.luau.",
 				"success: Would create src/Greeter/server/Greeter.server.luau.",
@@ -577,7 +612,8 @@ describe("init command", () => {
 				"success: Would create README.md.",
 				"success: Would create AGENTS.md.",
 				"success: Would create default.rogen.json.",
-				"outro: Would write 7 files. Nothing was written.",
+				"success: Would write default.project.json from default.rogen.json.",
+				"outro: Would write 8 files. Nothing was written.",
 			]);
 		});
 
@@ -750,7 +786,7 @@ describe("init command", () => {
 			);
 
 			expect(await read("rokit.toml")).toEqual(
-				'[tools]\nrojo = "rojo-rbx/rojo@7.7.1"\n'
+				`[tools]\nrojo = "rojo-rbx/rojo@${RojoServer.PINNED}"\n`
 			);
 			expect(
 				processes.execs.filter(({ file }) => file === "/bin/rokit")
@@ -1023,6 +1059,162 @@ describe("init command", () => {
 	});
 
 	describe("interactive", () => {
+		it("should open with the Rogen logo above the header", async () => {
+			const logService = new MockLogService();
+
+			await runInit(new MockPromptService({}), logService);
+
+			expect(logService.splashes).toHaveLength(1);
+			expect(logService.splashes[0]).toContain("▄████████████▄");
+			expect(logService.lines[0]).toBe("intro: rogen init");
+		});
+
+		it("should hold the keys while the logo shows, and let them go before the questions", async () => {
+			const prompts = new MockPromptService({});
+			const logService = new MockLogService();
+			const held: boolean[] = [];
+			logService.duringSplash = () => held.push(prompts.keysHeld);
+
+			await runInit(prompts, logService);
+
+			expect(held).toEqual([true]);
+			expect(prompts.keysHeld).toBe(false);
+		});
+
+		it("should cancel init on Ctrl+C while the logo shows, as at a question", async () => {
+			const prompts = new MockPromptService({});
+			const logService = new MockLogService();
+			let aborted: boolean | undefined;
+			logService.duringSplash = (signal) => {
+				prompts.ctrlC.abort();
+				aborted = signal?.aborted;
+			};
+
+			const result = await runInit(prompts, logService);
+
+			expect(aborted).toBe(true);
+			expect((result as ResultError<Error>).error).toBeInstanceOf(
+				CancelledError
+			);
+			expect(exitCode(result)).toBe(1);
+			expect(prompts.asked).toEqual([]);
+			expect(logService.lines).not.toContain("intro: rogen init");
+			expect(await exists("default.rogen.json")).toBe(false);
+		});
+
+		it("should stop with the signal's code when one comes while the logo shows", async () => {
+			const lifecycle = new MockLifecycleService();
+			const logService = new MockLogService();
+			logService.duringSplash = () => lifecycle.shutdown("SIGTERM");
+
+			const result = await runInit(
+				new MockPromptService({}),
+				logService,
+				{},
+				[],
+				readyProcesses(),
+				lifecycle
+			);
+
+			expect((result as ResultError<Error>).error).toBeInstanceOf(
+				CancelledError
+			);
+			expect(exitCode(result, lifecycle.signal)).toBe(143);
+			expect(await exists("default.rogen.json")).toBe(false);
+		});
+
+		it.each([
+			["the folder is a file", ["game"], {}, () => write("game")],
+			[
+				"an earlier migration stopped half way",
+				[],
+				{},
+				() => write(".rogen.json.v1", "{}"),
+			],
+			[
+				"a config is already there",
+				[],
+				{},
+				() => write("default.rogen.json", "{}"),
+			],
+			[
+				"a flag shapes a config that is already there",
+				[],
+				{ "agent-rules": true, language: "luau" },
+				() => write("default.rogen.json", "{}"),
+			],
+			[
+				"a subfolder is a place of its own",
+				[],
+				{},
+				() =>
+					write(
+						"places/game/default.project.json",
+						JSON.stringify({
+							name: "game",
+							tree: { $className: "DataModel" },
+						})
+					),
+			],
+		])(
+			"should show no logo when init fails before it asks, as when %s",
+			async (
+				_case,
+				positionals,
+				options: CommandLine["options"],
+				setUp
+			) => {
+				await setUp();
+				const prompts = new MockPromptService({});
+				const logService = new MockLogService();
+
+				const result = await runInit(
+					prompts,
+					logService,
+					options,
+					positionals
+				);
+
+				expect(result.isErr()).toBe(true);
+				expect(prompts.asked).toEqual([]);
+				expect(logService.splashes).toEqual([]);
+			}
+		);
+
+		it("should open with the header and no logo when it has nothing to ask", async () => {
+			await write("default.rogen.json", "{}");
+			const prompts = new MockPromptService({});
+			const logService = new MockLogService();
+
+			const result = await runInit(prompts, logService, {
+				"agent-rules": true,
+			});
+
+			expect(result.isOk()).toBe(true);
+			expect(prompts.asked).toEqual([]);
+			expect(logService.splashes).toEqual([]);
+			expect(logService.lines[0]).toBe("intro: rogen init");
+		});
+
+		it.each([
+			["without a terminal", new MockPromptService([], false), {}],
+			["under --non-interactive", undefined, { "non-interactive": true }],
+			["under --json", undefined, { json: true }],
+		])(
+			"should show no logo %s",
+			async (_case, prompts, options: CommandLine["options"]) => {
+				const logService = new MockLogService();
+
+				await runInit(
+					prompts ?? new MockPromptService({}),
+					logService,
+					options
+				);
+
+				expect(logService.splashes).toEqual([]);
+			}
+		);
+
 		it("should write what plain init writes when every default is accepted", async () => {
 			await write("tsconfig.json", "{}");
 			await write(
@@ -1046,7 +1238,7 @@ describe("init command", () => {
 			const prompts = new MockPromptService([
 				"luau",
 				"several",
-				"customise",
+				"customize",
 				ACCEPT_DEFAULT,
 				false,
 				"yes",
@@ -1112,8 +1304,11 @@ describe("init command", () => {
 			expect((await readJson("default.project.json")).name).toBe(
 				"hand-written"
 			);
-			expect(logService.lines).toContain(
-				"info: Lifting default.project.json into default.rogen.json, since Rogen replaces default.project.json on every write."
+			expect(logService.lines).toEqual(
+				expect.arrayContaining([
+					"info: default.project.json is generated, so edit default.rogen.json.",
+					"info: Routing guide: https://rogen-roblox.vercel.app/docs/v2/routing",
+				])
 			);
 		});
 
@@ -1373,9 +1568,11 @@ describe("init command", () => {
 
 			expect(exitCode(result, lifecycle.signal)).toBe(130);
 			expect(await tree()).toEqual(before);
-			expect(processes.execs.map(({ file }) => file)).not.toContain(
-				"/bin/git"
-			);
+			expect(
+				processes.execs
+					.filter(({ file }) => file === "/bin/git")
+					.map(({ args }) => args[0])
+			).not.toContain("init");
 		});
 
 		it("should leave Ctrl+C to end a dry run as it would any process, since it has nothing to undo", async () => {
@@ -1612,10 +1809,43 @@ describe("init command", () => {
 		const lines = logService.lines;
 		const step = lines.indexOf("step: Next steps");
 		expect(lines.slice(step + 1, step + 4)).toEqual([
-			"info: In each terminal, start in the project folder:",
+			"info: Start in the project folder:",
 			"info:   cd lobby",
 			"info: Run:",
 		]);
+	});
+
+	it("should name each terminal when several commands run in the folder", async () => {
+		const logService = new MockLogService();
+		await write("lobby/tsconfig.json", "{}");
+		await write(
+			"lobby/package.json",
+			JSON.stringify({ devDependencies: { "roblox-ts": "^3.0.0" } })
+		);
+
+		await runInit(new MockPromptService([], false), logService, {}, [
+			"lobby",
+		]);
+
+		expect(logService.lines).toContain(
+			"info: In each terminal, start in the project folder:"
+		);
+	});
+
+	it("should give a person at a terminal serve as it is", async () => {
+		const logService = new MockLogService();
+
+		await runInit(
+			new MockPromptService([], false),
+			logService,
+			{},
+			[],
+			readyProcesses(),
+			new MockLifecycleService(),
+			{ ...cleanProcess, isTerminal: true }
+		);
+
+		expect(logService.lines).toContain("info:   rogen serve");
 	});
 
 	it("should quote a folder that a shell would split", async () => {
@@ -1638,7 +1868,7 @@ describe("init command", () => {
 		expect(logService.lines.join("\n")).not.toContain("cd ");
 	});
 
-	it("should name the folder in --json, with the commands left as they are", async () => {
+	it("should name the folder in --json, and give serve to run in the background", async () => {
 		const logService = new MockLogService();
 
 		await runInit(
@@ -1650,7 +1880,7 @@ describe("init command", () => {
 
 		const { nextSteps } = logService.json();
 		expect(nextSteps.directory).toBe("lobby");
-		expect(nextSteps.run).toEqual(["rogen serve"]);
+		expect(nextSteps.run).toEqual(["rogen serve --json"]);
 	});
 
 	it("should leave the folder out of --json when it ran in the project's own", async () => {
@@ -1711,7 +1941,7 @@ describe("init command when the config can't be read", () => {
 			config: new SyncDescriptor(SelectFailing, [
 				(files: FileSystemService) => (files !== fs) === failsInDraft,
 			]),
-			environment: new NativeEnvironmentService({}, cwd),
+			environment: new NativeEnvironmentService({}, cwd, cleanProcess),
 			processes: readyProcesses(),
 		});
 		const result = await harness.run("init");

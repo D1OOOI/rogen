@@ -14,7 +14,7 @@ code, the written files and the tree Rojo sees.
 ```
 e2e/cases/<area>/<case>/
   project/       copied to a temp directory and used as the working directory
-  case.json      optional: { "steps": [["write", "lobby", "match"]], "cwd": "src", "links": {}, "rojo": false, "show": [], "output": [], "env": {}, "place": "place.rbxl", "network": false }
+  case.json      optional: { "steps": [["write", "lobby", "match"]], "cwd": "src", "links": {}, "rojo": false, "show": [], "output": [], "env": {}, "place": "place.rbxl", "network": false, "windows": true }
   place.luau     with "place": what changed in Studio, run on the place built from project/
   expected.txt   the transcript
 ```
@@ -40,6 +40,7 @@ e2e/cases/<area>/<case>/
   the calls are in the transcript under `ran:`. Use `"rojo": false` with it, since the
   sourcemap step needs the real Rojo.
 - `network: true` marks a case whose steps download packages (`npm create roblox-ts`, `npx rbxtsc`). It runs only with `ROGEN_E2E_NETWORK=1`, and its steps may take three minutes. The transcript lists every file the tools write (not `node_modules`), so a new version of create-roblox-ts that writes another file changes it.
+- `windows: false` skips the case on Windows.
 - `stdin` is the text every step reads on its standard input; the transcript shows it under `stdin:`.
 - `place` makes a place file before the steps run, at that path inside the project:
   the project is built and synced into a place by `rojo build`, then `place.luau`
@@ -150,10 +151,6 @@ pinned Rojo on a random port.
 
 ## On Windows
 
-The suite runs on Linux. To check a transcript on Windows, run the harness's `runCase` over every case with Windows' Node and compare with `expected.txt` after turning `\` into `/` and CRLF into LF. Five cases differ there, and are meant to:
+On Windows, compare output with `expectSameOutput`, which reads `\` and `/` as the same on both sides, so a test needs no path handling of its own.
 
-- `commands/build-output-failed-error`, `commands/build-output-json` and `commands/sourcemap-output` quote Rojo's own message for a missing folder, which names the operating system's error: `No such file or directory (os error 2)` on Linux, `The system cannot find the path specified. (os error 3)` on Windows.
-- `commands/color-always` draws the frame with the ASCII characters (`T`, `|`) that the terminal layout falls back to where it does not detect Unicode support.
-- `commands/write-output-failed-error` quotes Node's message for writing over a folder, which names the operating system's error.
-
-Three cases make their files with `touch` steps because Windows can't hold them or git can't check them out there, so they run on Linux only: `routing/windows-unsafe-names-warning`, `routing/names-differing-only-in-case-warning` and `compiled-path/placeholder-left-warning`.
+A case with `"windows": false` is skipped there, because it needs file names Windows can't hold or a file system that tells letter case apart.

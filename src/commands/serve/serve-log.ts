@@ -21,6 +21,7 @@ import {
 	agentRulesLineShape,
 	watchLineShapes,
 } from "../write/write-document.js";
+import { messageRelativeTo } from "../../platform/diagnostics/diagnostic.js";
 import { reportRojo } from "../write/report-rojo.js";
 import { severityJson } from "../write/rojo-entry.js";
 import { WatchJsonLog, WatchLog } from "../write/watch-log.js";
@@ -80,6 +81,7 @@ export const serveLineShape = S.union(
 			...serverEventFields,
 			severity: S.enum("error", "warning", "info"),
 			message: S.string,
+			details: S.optional(S.array(S.string)),
 		}),
 	}),
 	S.object({
@@ -262,9 +264,11 @@ export class ServeLog implements ServeReporter {
 
 	private running(target: ServedTarget): void {
 		const { servedBy: info } = target;
-		const served = `${serverOf(info)} serves a project named ${info.project} at ${target.address.asInRojoBanner}${info.session ? ` (session ${info.session})` : ""}.`;
 		this.logService.info(
-			`${this.nameOf(target)} is already served by another rogen serve: ${served}`
+			`${this.nameOf(target)} is already served at ${target.address.asInRojoBanner} by another rogen serve (${serverOf(info)}).`
+		);
+		this.logService.debug(
+			`${serverOf(info)} serves ${info.project}${info.session ? ` (session ${info.session})` : ""}.`
 		);
 	}
 }
@@ -312,7 +316,12 @@ export class ServeJsonLog implements ServeReporter {
 			output: {
 				...this.serverFields(target),
 				severity: severityJson(message.severity),
-				message: message.text,
+				message: messageRelativeTo(message.text, this.cwd),
+				...(message.details && {
+					details: message.details.map((detail) =>
+						messageRelativeTo(detail, this.cwd)
+					),
+				}),
 			},
 		});
 	}

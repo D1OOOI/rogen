@@ -4,14 +4,15 @@ stdout:
   rogen init
   .vscode/settings.json is there already: set "luau-lsp.sourcemap.generatorCommand" in it to "rogen sourcemap lobby --watch -o sourcemap.json", so luau-lsp reads the sourcemap of the lobby place.
   Greeter sample in src/common, Welcome in src/lobby, Rojo's Baseplate in lobby.rogen.json.
-  Defaults: a place, luau, the Greeter sample, agent rules. See 'rogen init --help' to change them.
+  Defaults: luau, the Greeter sample, agent rules. See 'rogen init --help' to change them.
   Wrote lobby.project.json.
   Next steps
     Run:
-      rogen serve lobby
+      rogen serve lobby --json
     In Studio, press Connect in the Rojo plugin.
-    See README.md for routes, the tree and adding a place.
-  Wrote 7 files.
+    README.md says where code goes and how to add a place.
+    'rogen serve' keeps running, so start it in the background.
+  Wrote 8 files.
 
 written:
   AGENTS.md
@@ -38,25 +39,10 @@ lobby.rogen.json:
   },
   "tree": {
     "$className": "DataModel",
-    "Lighting": {
-      "$properties": {
-        "Ambient": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "Brightness": 2.0,
-        "GlobalShadows": true,
-        "Outlines": false,
-        "Technology": "Voxel"
-      }
-    },
-    "SoundService": {
-      "$properties": {
-        "RespectFilteringEnabled": true
-      }
-    },
     "Workspace": {
+      "$properties": {
+        "FilteringEnabled": true
+      },
       "Baseplate": {
         "$className": "Part",
         "$properties": {
@@ -70,19 +56,34 @@ lobby.rogen.json:
           },
           "Locked": true,
           "Position": [
-            0.0,
-            -10.0,
-            0.0
+            0,
+            -10,
+            0
           ],
           "Size": [
-            512.0,
-            20.0,
-            512.0
+            512,
+            20,
+            512
           ]
         }
-      },
+      }
+    },
+    "Lighting": {
       "$properties": {
-        "FilteringEnabled": true
+        "Ambient": [
+          0,
+          0,
+          0
+        ],
+        "Brightness": 2,
+        "GlobalShadows": true,
+        "Outlines": false,
+        "Technology": "Voxel"
+      }
+    },
+    "SoundService": {
+      "$properties": {
+        "RespectFilteringEnabled": true
       }
     }
   }

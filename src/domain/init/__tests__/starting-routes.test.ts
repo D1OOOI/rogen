@@ -14,22 +14,19 @@ const lifted = (tree: object) =>
 
 describe("domain/init/starting-routes", () => {
 	describe("StartingRoutes", () => {
-		it("should start with the server, client, shared and * routes, spelled the way the language does", () => {
-			expect(luau.routes).toEqual({
-				server: "ServerScriptService",
-				client: "StarterPlayer/StarterPlayerScripts",
-				shared: "ReplicatedStorage/Shared",
-				"*": "ReplicatedStorage/Shared",
-			});
-			expect(rbxts.routes).toEqual({
-				server: "ServerScriptService",
-				client: "StarterPlayer/StarterPlayerScripts",
-				shared: "ReplicatedStorage/shared",
-				"*": "ReplicatedStorage/shared",
-			});
-		});
+		it.each([luau, rbxts])(
+			"should start with the server, client, shared and * routes, into ReplicatedStorage/Shared in every language",
+			(routes) => {
+				expect(routes.routes).toEqual({
+					server: "ServerScriptService",
+					client: "StarterPlayer/StarterPlayerScripts",
+					shared: "ReplicatedStorage/Shared",
+					"*": "ReplicatedStorage/Shared",
+				});
+			}
+		);
 
-		it("should leave out the standard routes it is told to withhold, and name them", () => {
+		it("should leave out the standard routes it is told to withhold", () => {
 			const routes = new StartingRoutes(
 				workspaceOf().languageFor("luau"),
 				undefined,
@@ -38,10 +35,9 @@ describe("domain/init/starting-routes", () => {
 			);
 
 			expect(Object.keys(routes.routes)).toEqual(["Shared", "*"]);
-			expect(routes.leftOut).toEqual(["Server", "Client"]);
 		});
 
-		it("should not name a withheld route that a mounted folder took", () => {
+		it("should keep the route a mounted folder took, though it is withheld", () => {
 			const routes = new StartingRoutes(
 				workspaceOf().languageFor("luau"),
 				lifted({
@@ -51,7 +47,9 @@ describe("domain/init/starting-routes", () => {
 				new Set(["server"])
 			);
 
-			expect(routes.leftOut).toEqual([]);
+			expect(routes.routes).toMatchObject({
+				Server: "ServerScriptService/Server",
+			});
 		});
 
 		it("should spell a standard key as the code already spells it, and the others in the same case", () => {

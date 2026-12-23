@@ -12,6 +12,7 @@ import {
 	exitCodeText,
 } from "../../platform/process/process-service.js";
 import { ServerMessage } from "./rojo-server.js";
+import { VersionCheck } from "./version-check.js";
 
 export interface ServerExecutable {
 	readonly file: string;
@@ -85,6 +86,8 @@ export function crashedAgain(
 
 export interface RojoRunner {
 	readonly _serviceBrand: undefined;
+
+	readonly onDidStartCheck: Event<VersionCheck>;
 
 	find(
 		directory: string,

@@ -46,7 +46,7 @@ export class InitPlanBuilder {
 	private readonly directories = new Set<string>();
 	private readonly notes: string[] = [];
 	private readonly warnings: Diagnostic[] = [];
-	private liftedFrom: string | undefined;
+	private readonly liftedFrom: string[] = [];
 	private processed: ProcessedFolder | undefined;
 	private action: InitAction = "create";
 	private readonly setup = new Set<string>();
@@ -55,12 +55,14 @@ export class InitPlanBuilder {
 	private readonly commands: PlannedCommand[] = [];
 	private scaffold: PlannedScaffold | undefined;
 	private readonly summary: SummaryRow[] = [];
+	private serves = false;
 
 	constructor(
 		private readonly directory: InitDirectory,
 		private readonly asked: boolean,
 		private readonly decided: readonly InitDecision[],
-		private readonly cwd: string = directory.path
+		private readonly cwd: string = directory.path,
+		private readonly plain = false
 	) {}
 
 	setConfig(
@@ -94,7 +96,13 @@ export class InitPlanBuilder {
 	}
 
 	addFile(file: PlannedFile): void {
-		this.templateFiles.push(file);
+		if (
+			!this.templateFiles.some(
+				({ fileName, content }) =>
+					fileName === file.fileName && content === file.content
+			)
+		)
+			this.templateFiles.push(file);
 	}
 
 	addMove(move: PlannedMove): void {
@@ -105,8 +113,8 @@ export class InitPlanBuilder {
 		this.setAsides.push(move);
 	}
 
-	addSummary(area: string, text: string): void {
-		this.summary.push({ area, text });
+	addSummary(row: SummaryRow): void {
+		this.summary.push(row);
 	}
 
 	setScaffold(scaffold: PlannedScaffold): void {
@@ -136,11 +144,11 @@ export class InitPlanBuilder {
 	}
 
 	addNote(note: string): void {
-		this.notes.push(note);
+		if (!this.notes.includes(note)) this.notes.push(note);
 	}
 
-	setLiftedFrom(fileName: string): void {
-		this.liftedFrom = fileName;
+	addLiftedFrom(fileName: string): void {
+		this.liftedFrom.push(fileName);
 	}
 
 	setProcessed(processed: ProcessedFolder): void {
@@ -159,12 +167,23 @@ export class InitPlanBuilder {
 		this.run.push(...commands);
 	}
 
+	serve(command: string): string {
+		if (!this.plain) return command;
+		this.serves = true;
+		return `${command} --json`;
+	}
+
+	addServe(command: string): void {
+		this.addRun(this.serve(command));
+	}
+
 	setAction(action: InitAction): void {
 		this.action = action;
 	}
 
 	addEdit(...lines: readonly string[]): void {
-		this.edits.push(...lines);
+		for (const line of lines)
+			if (!this.edits.includes(line)) this.edits.push(line);
 	}
 
 	build(): Result<InitPlan, Diagnostic[]> {
@@ -212,15 +231,22 @@ export class InitPlanBuilder {
 			),
 			notes: [...this.notes],
 			warnings: [...this.warnings],
-			...(this.liftedFrom !== undefined && {
-				liftedFrom: this.liftedFrom,
+			...(this.liftedFrom.length > 0 && {
+				liftedFrom: [...this.liftedFrom],
 			}),
 			...(this.processed && { processed: this.processed }),
 			nextSteps: {
 				...(this.fromHere("") && { directory: this.fromHere("") }),
 				setup: [...this.setup],
 				run: [...this.run],
-				edits: [...this.edits],
+				edits: [
+					...this.edits,
+					...(this.serves
+						? [
+								"'rogen serve' keeps running, so start it in the background.",
+							]
+						: []),
+				],
 			},
 		});
 	}

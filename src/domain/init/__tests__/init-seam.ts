@@ -20,6 +20,8 @@ import {
 } from "../../../platform/process/process-service.js";
 import {
 	ConfirmPromptOptions,
+	KeyHold,
+	NullKeyHold,
 	PromptService,
 	SelectPromptOptions,
 } from "../../../platform/prompt/prompt-service.js";
@@ -39,6 +41,8 @@ import { ToolLocator } from "../../toolchain/tool-locator.js";
 import { ToolchainService } from "../../toolchain/toolchain-service.js";
 import { CoreWriteService } from "../../write/core-write-service.js";
 import { WriteService } from "../../write/write-service.js";
+import { CoreRojoRunner } from "../../runner/core-rojo-runner.js";
+import { RojoRunner } from "../../runner/rojo-runner.js";
 import { CoreInitService } from "../core-init-service.js";
 import {
 	InitChoices,
@@ -122,7 +126,23 @@ export function initSeamOf(
 	const processes = new SeamProcessService(profile);
 	const checks = new ConfigChecks();
 	const services = new ServiceCollection();
-	services.set(EnvironmentService, new MockEnvironmentService(cwd));
+	services.set(
+		EnvironmentService,
+		new MockEnvironmentService(
+			cwd,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			false
+		)
+	);
 	services.set(PromptService, prompt);
 	services.set(FileSystemService, files);
 	services.set(
@@ -136,6 +156,7 @@ export function initSeamOf(
 	services.set(LifecycleService, lifecycle);
 	services.set(ProcessService, processes);
 	services.set(ToolLocator, new SyncDescriptor(CoreToolLocator));
+	services.set(RojoRunner, new SyncDescriptor(CoreRojoRunner));
 	const instantiation = new CoreInstantiationService(services, true);
 	const service = instantiation.invokeFunction((accessor) => {
 		const config = accessor.get(ConfigService);
@@ -164,7 +185,12 @@ export const scrubbed = (text: string): string =>
 		.join("<dir>")
 		.split(toPosix(SEAM_DIRECTORY))
 		.join("<dir>")
-		.replace(/<dir>[\\/]+/g, "<dir>/");
+		.replace(/<dir>[\\/]+/g, "<dir>/")
+		.replace(/<dir>\/[^\s"']*/g, toPosix)
+		.replace(
+			/Invoke-RestMethod (\S+)\.ps1 \| Invoke-Expression/g,
+			"curl -sSf $1.sh | bash"
+		);
 
 const list = (title: string, lines: readonly string[]): string[] =>
 	lines.length === 0
@@ -219,7 +245,11 @@ export function planLines(
 		),
 		...list(
 			"summary",
-			plan.summary.map(({ area, text }) => `${area}: ${text}`)
+			plan.summary.map((row) =>
+				row.area === "Code"
+					? `Code: ${JSON.stringify(row.routes)}`
+					: `${row.area}: ${row.text}`
+			)
 		),
 		...list("configs", plan.configs),
 		...list(
@@ -237,7 +267,7 @@ export function planLines(
 					`${command} [${file} ${shown(args)} ${timeout}ms]`
 			)
 		),
-		...list("notes", plan.notes),
+		...list("notes", plan.notes.map(toPosix)),
 		...list("warnings", diagnosticLines(plan.warnings)),
 		...list("next steps", [
 			`directory: ${nextSteps.directory ?? "(here)"}`,
@@ -321,6 +351,10 @@ export class RecordingPromptService implements PromptService {
 	readonly log: string[] = [];
 
 	constructor(private readonly answer: PromptAnswer) {}
+
+	holdKeys(): KeyHold {
+		return NullKeyHold;
+	}
 
 	async confirm(options: ConfirmPromptOptions): Promise<boolean | undefined> {
 		const asked: AskedPrompt = {

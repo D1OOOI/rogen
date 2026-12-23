@@ -2,20 +2,17 @@ $ rogen init --non-interactive
 exit 0
 stdout:
   rogen init
-  Lifting default.project.json into default.rogen.json, since Rogen replaces default.project.json on every write.
-  Left out ReplicatedStorage/Shared and ServerScriptService/Server, since they point into src and Rogen generates that code now.
-  Kept ReplicatedStorage/MyLib in the tree as a $path mount, since no route can make it: my-lib is not a valid route name.
-  Kept ReplicatedStorage/Pkg in the tree as a $path mount, since no route can make it: only a folder directly in a source path becomes a route.
-  Left out src/Loose.luau and src/scratch with "globIgnorePaths", since Rojo ignored them. To route them, remove them from "globIgnorePaths".
-  Defaults: a place, luau, a git repository, agent rules. See 'rogen init --help' to change them.
-  Initialised a git repository.
+  Defaults: luau, git, agent rules. See 'rogen init --help' to change them.
+  Initialized a git repository.
   Wrote default.project.json.
   Next steps
     Run:
-      rogen serve
+      rogen serve --json
     In Studio, press Connect in the Rojo plugin.
-    Edit default.rogen.json, not default.project.json, which 'rogen write' replaces. Routes and the tree: https://rogen-roblox.vercel.app/docs/v2/routing
-  Wrote 3 files.
+    default.project.json is generated, so edit default.rogen.json.
+    Routing guide: https://rogen-roblox.vercel.app/docs/v2/routing
+    'rogen serve' keeps running, so start it in the background.
+  Wrote .gitignore, AGENTS.md and default.rogen.json.
 
 $ rogen where src
 exit 0
@@ -24,9 +21,9 @@ stdout:
   src/lib/pkg -> ReplicatedStorage/Pkg · mounted, which Rojo reads
   src/my-lib -> ReplicatedStorage/MyLib · mounted, which Rojo reads
   src/scratch -> ignored · matches src/scratch
-  src/server/Admin/A.server.luau -> ServerScriptService/Server/Admin/A · route server (folder)
-  src/server/Main.server.luau -> ServerScriptService/Server/Main · route server (folder)
-  src/shared/S.luau -> ReplicatedStorage/Shared/S · route shared (folder)
+  src/server/Admin/A.server.luau -> ServerScriptService/Server/Admin/A · route server by folder
+  src/server/Main.server.luau -> ServerScriptService/Server/Main · route server by folder
+  src/shared/S.luau -> ReplicatedStorage/Shared/S · route shared by folder
 
 written:
   .git/
@@ -52,8 +49,7 @@ default.rogen.json:
     "ReplicatedStorage": {
       "MyLib": { "$path": "src/my-lib" },
       "Pkg": { "$path": "src/lib/pkg" }
-    },
-    "ServerScriptService": {}
+    }
   },
   "globIgnorePaths": [
     "src/Loose.luau",

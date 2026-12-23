@@ -4,12 +4,12 @@ import {
 	SelectPromptOptions,
 } from "../../platform/prompt/prompt-service.js";
 
-export type ReviewMode = "quick" | "customise";
+export type ReviewMode = "quick" | "customize";
 
 export class ReviewPrompts {
 	mode: ReviewMode = "quick";
 	asked = 0;
-	customisable = 0;
+	customizable = 0;
 	private answers = new Map<string, unknown>();
 	private before = new Map<string, unknown>();
 
@@ -17,7 +17,7 @@ export class ReviewPrompts {
 
 	readonly essential: PromptService;
 
-	constructor(@PromptService private readonly real: PromptService) {
+	constructor(private readonly real: PromptService) {
 		this.quick = this.view(false);
 		this.essential = this.view(true);
 	}
@@ -25,7 +25,7 @@ export class ReviewPrompts {
 	begin(mode: ReviewMode): void {
 		this.mode = mode;
 		this.asked = 0;
-		this.customisable = 0;
+		this.customizable = 0;
 		this.before = new Map(this.answers);
 	}
 
@@ -40,7 +40,7 @@ export class ReviewPrompts {
 		ask: (initial: T | undefined) => Promise<T | undefined>
 	): Promise<T | undefined> {
 		this.asked++;
-		if (!essential) this.customisable++;
+		if (!essential) this.customizable++;
 		const known = this.answers.has(key);
 		if (known && (essential || this.mode === "quick"))
 			return this.answers.get(key) as T;
@@ -56,6 +56,7 @@ export class ReviewPrompts {
 		return {
 			_serviceBrand: undefined,
 			isInteractive: true,
+			holdKeys: () => this.real.holdKeys(),
 			confirm: (options: ConfirmPromptOptions) =>
 				this.answer(
 					options.id ?? options.message,

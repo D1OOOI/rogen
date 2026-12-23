@@ -16,8 +16,6 @@ export class ProjectFiles {
 		@FileSystemService private readonly fileSystemService: FileSystemService
 	) {}
 
-	// The project files a clone needs and no config writes: the ones in
-	// nested folders and the places init leaves alone.
 	async handWritten(
 		generated: readonly string[],
 		skipped: readonly string[]
@@ -60,9 +58,45 @@ export class ProjectFiles {
 		return found.sort();
 	}
 
+	async nestedPlaces(skipped: readonly string[]): Promise<string[]> {
+		const found = (await this.handWritten([], skipped)).filter((file) =>
+			file.includes("/")
+		);
+		const roots = await Promise.all(
+			found.map(async (file) => {
+				const text = await tryWithAsync(() =>
+					this.fileSystemService.readFile(
+						path.join(this.directory, file)
+					)
+				);
+				return (
+					text.isOk() &&
+					/"\$className"\s*:\s*"DataModel"/.test(text.value)
+				);
+			})
+		);
+		return found
+			.filter((_, at) => roots[at])
+			.map((file) => path.posix.dirname(file))
+			.sort();
+	}
+
+	async published(): Promise<boolean> {
+		const manifest = await tryWithAsync(() =>
+			this.fileSystemService.readFile(
+				path.join(this.directory, "wally.toml")
+			)
+		);
+		return (
+			manifest.isOk() && !/^\s*private\s*=\s*true\b/m.test(manifest.value)
+		);
+	}
+
 	async projectFilesHint(
-		handWritten: readonly string[] = []
+		handWritten: readonly string[] = [],
+		published = false
 	): Promise<string | undefined> {
+		if (published) return undefined;
 		const text = await tryWithAsync(() =>
 			this.fileSystemService.readFile(
 				path.join(this.directory, ".gitignore")

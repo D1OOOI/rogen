@@ -137,6 +137,30 @@ describe("ServeLog and ServeJsonLog events", () => {
 		return { log, lines };
 	};
 
+	it("should carry Rojo's details and a relative path in the output line", () => {
+		const { log, lines } = jsonLog();
+
+		log.said({
+			target: servingTarget,
+			message: {
+				severity: "error",
+				text: "Could not load JSON model: /repo/src/Bad.model.json",
+				details: ["Wrong type of value for property Part.Size"],
+			},
+		});
+
+		expect(lines()).toEqual([
+			{
+				output: {
+					config: "default.rogen.json",
+					severity: "error",
+					message: "Could not load JSON model: src/Bad.model.json",
+					details: ["Wrong type of value for property Part.Size"],
+				},
+			},
+		]);
+	});
+
 	it("should name the server without a session under --verbose", () => {
 		const { log, logService } = textLog();
 
@@ -154,8 +178,9 @@ describe("ServeLog and ServeJsonLog events", () => {
 		log.changed({ kind: "servedElsewhere", target: servedTarget });
 
 		expect(logService.texts("info")).toEqual([
-			"default.rogen.json is already served by another rogen serve: Rojo 7.7.1 serves a project named repo at localhost:34872.",
+			"default.rogen.json is already served at localhost:34872 by another rogen serve (Rojo 7.7.1).",
 		]);
+		expect(logService.texts("debug")).toEqual(["Rojo 7.7.1 serves repo."]);
 	});
 
 	it("should say why it stopped serving a config that is gone", () => {

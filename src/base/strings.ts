@@ -120,22 +120,42 @@ function joinedWith(items: readonly string[], word: string): string {
 	return `${items.slice(0, -1).join(", ")} ${word} ${items[items.length - 1]}`;
 }
 
-export function firstLine(text: string): string | undefined {
+export function wrappedWords(text: string, width: number): string[] {
+	const lines: string[] = [];
+	let line = "";
+	for (const word of text.split(" ")) {
+		const length = stripVTControlCharacters(`${line} ${word}`).length;
+		if (line !== "" && length > width) {
+			lines.push(line);
+			line = word;
+		} else line = line === "" ? word : `${line} ${word}`;
+	}
+	lines.push(line);
+	return lines;
+}
+
+export function nonEmptyLines(text: string): string[] {
 	return stripVTControlCharacters(text)
-		.split(/\r?\n/)
+		.split(/\r\n|\r|\n/)
 		.map((line) => line.trim())
-		.find((line) => line !== "");
+		.filter((line) => line !== "");
+}
+
+export function firstLine(text: string): string | undefined {
+	return nonEmptyLines(text)[0];
 }
 
 export const shellWord = (arg: string): string =>
 	/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`;
+
+export const quotedCommand = (command: string): string =>
+	command.includes("'") ? `"${command}"` : `'${command}'`;
 
 export const commandWith = (command: string, argument: string): string =>
 	argument === "" ? command : `${command} ${shellWord(argument)}`;
 
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-/** The text of bytes that are valid UTF-8, or undefined. */
 export function utf8TextOf(bytes: Uint8Array): string | undefined {
 	try {
 		return strictUtf8.decode(bytes);

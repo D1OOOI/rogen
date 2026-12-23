@@ -1,18 +1,16 @@
 $ rogen where
 exit 0
 stdout:
-  places/lobby/Lobby/Server/Queue.luau -> ServerScriptService/Lobby/Queue · route Server (folder)
-  src/Inventory/Server/Save.luau -> ServerScriptService/Inventory/Save · route Server (folder)
+  places/lobby/Lobby/Server/Queue.luau -> ServerScriptService/Lobby/Queue · route Server by folder
+  src/Inventory/Server/Save.luau -> ServerScriptService/Inventory/Save · route Server by folder
 
 $ rogen where places/lobby/Lobby/Server/Queue.luau src/Inventory README.md
 exit 0
 stdout:
-  places/lobby/Lobby/Server/Queue.luau -> ServerScriptService/Lobby/Queue · route Server (folder)
+  places/lobby/Lobby/Server/Queue.luau -> ServerScriptService/Lobby/Queue · route Server by folder
     require(game:GetService("ServerScriptService").Lobby.Queue)
-  src/Inventory/Server/Save.luau -> ServerScriptService/Inventory/Save · route Server (folder)
+  src/Inventory/Server/Save.luau -> ServerScriptService/Inventory/Save · route Server by folder
   README.md -> outside the source paths
-stderr:
-  note: README.md: in no source path of default.rogen.json, so Rogen leaves it out of the project file.
 
 $ rogen where places/lobby/Lobby/Server/Queue.luau README.md --json
 exit 0

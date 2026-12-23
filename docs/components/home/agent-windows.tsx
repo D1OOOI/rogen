@@ -2,16 +2,17 @@
 
 import { useEffect, useRef, type CSSProperties } from "react";
 import { FileIcon, VsCodeWindow } from "../ide";
+import { named } from "./inventory";
 import { useLang, type Lang } from "./lang";
 
 const AGENTS: {
-	feature: Record<Lang, string>;
+	feature: string;
 	colour: string;
 	file: Record<Lang, string>;
 	code: Record<Lang, string>;
 }[] = [
 	{
-		feature: { luau: "Combat", ts: "combat" },
+		feature: "combat",
 		colour: "--agent-1",
 		file: {
 			luau: "CombatService@server.luau",
@@ -43,7 +44,7 @@ export function dealDamage(target: Model, hit: Hit) {
 		},
 	},
 	{
-		feature: { luau: "Inventory", ts: "inventory" },
+		feature: "inventory",
 		colour: "--agent-2",
 		file: {
 			luau: "InventoryService@server.luau",
@@ -78,11 +79,11 @@ export function give(player: Player, itemId: string) {
 		},
 	},
 	{
-		feature: { luau: "Shop", ts: "shop" },
+		feature: "shop › client",
 		colour: "--agent-3",
 		file: {
-			luau: "ShopController@client.luau",
-			ts: "shop-controller@client.ts",
+			luau: "ShopController.luau",
+			ts: "shop-controller.ts",
 		},
 		code: {
 			luau: `local Players = game:GetService("Players")
@@ -101,7 +102,7 @@ end
 
 return ShopController`,
 			ts: `import { Players } from "@rbxts/services";
-import { Offer } from "./shop-types";
+import { Offer } from "../shop-types";
 
 export function openShop(offer: Offer) {
 	const gui = Players.LocalPlayer.FindFirstChild("PlayerGui")?.FindFirstChild("Shop");
@@ -185,7 +186,7 @@ function render(k: number, lang: Lang, typed: number) {
 const opening = (k: number, lang: Lang) =>
 	Math.floor(AGENTS[k].code[lang].length * (0.3 + k * 0.2));
 
-export function AgentWindows() {
+export function AgentStack() {
 	const ref = useRef<HTMLDivElement>(null);
 	const lang = useLang();
 
@@ -238,18 +239,23 @@ export function AgentWindows() {
 	return (
 		<div
 			ref={ref}
-			className="agw ide rv"
+			className="agw"
 			role="img"
-			aria-label="Three VS Code windows, one for each feature folder: Combat, Inventory and Shop. A different agent writes a file of its own feature in each one at the same time."
+			aria-label="Three VS Code windows, one for each feature folder: combat, inventory and shop. A different agent writes a file of its own feature in each one at the same time."
 		>
 			{AGENTS.map((agent, k) => (
 				<div
 					key={k}
 					className="aw"
-					style={{ "--a": `var(${agent.colour})` } as CSSProperties}
+					style={
+						{
+							"--a": `var(${agent.colour})`,
+							"--k": k,
+						} as CSSProperties
+					}
 					aria-hidden="true"
 				>
-					<VsCodeWindow title="my-game">
+					<VsCodeWindow title="my-game" crop="editor">
 						<div className="ide-tabbar">
 							<span className="ide-tab">
 								<FileIcon name={agent.file[lang]} />
@@ -257,7 +263,8 @@ export function AgentWindows() {
 							</span>
 						</div>
 						<div className="ide-crumbs">
-							src › {agent.feature[lang]} › {agent.file[lang]}
+							src › {named(agent.feature, lang)} ›{" "}
+							{agent.file[lang]}
 						</div>
 						<ol
 							className="ide-code"

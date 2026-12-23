@@ -252,7 +252,7 @@ describe("CoreRojoCommandService", () => {
 		).toEqual(
 			expect.objectContaining({
 				code: "rojo.commandFailed",
-				resource: "/repo/default.project.json",
+				resource: "/repo/default.rogen.json",
 				message: "Rojo couldn't build this project:",
 				details: ["could not write a.rbxl"],
 			})
@@ -260,6 +260,20 @@ describe("CoreRojoCommandService", () => {
 		expect(ran.messages).toEqual([
 			{ severity: "error", text: "could not write a.rbxl" },
 		]);
+	});
+
+	it("should point at the project file itself when there is no config", async () => {
+		const plain = new MockConfigSelection([
+			mockEntry({}, "/repo/default.project.json"),
+		]);
+		const running = run(plain);
+		await finish(["ERROR: no"], 1);
+
+		const ran = (await running).unwrap();
+
+		expect(
+			(ran.failure as DiagnosticsError | undefined)?.diagnostics[0]
+		).toMatchObject({ resource: "/repo/default.project.json" });
 	});
 
 	it("should keep each line Rojo wrote, and each cause, as a detail of its own", async () => {
@@ -735,6 +749,27 @@ describe("CoreRojoCommandService", () => {
 					kind: "failed",
 					error: { diagnostics: [{ code: "rojo.notFound" }] },
 				});
+			});
+
+			it("should stop at once when shut down while it waits for Rojo's version", async () => {
+				jest.spyOn(processes, "exec").mockImplementation(
+					(_file, _args, { signal }) =>
+						new Promise((resolve) =>
+							signal?.addEventListener("abort", () =>
+								resolve(err(new Error("was cancelled")))
+							)
+						)
+				);
+				const watch = (await service.watch(request())).unwrap();
+				const shutdown = new AbortController();
+				const ending = watch.run(shutdown.signal);
+				await settle();
+
+				shutdown.abort();
+				await settle();
+
+				expect(await ended(ending)).toEqual({ kind: "stopped" });
+				expect(processes.spawned).toEqual([]);
 			});
 
 			it("should end the watch when Rojo stops on its own", async () => {

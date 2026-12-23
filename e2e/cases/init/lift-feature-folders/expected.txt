@@ -1,0 +1,65 @@
+$ rogen init --non-interactive
+exit 0
+stdout:
+  rogen init
+  Defaults: luau, git, agent rules. See 'rogen init --help' to change them.
+  Initialized a git repository.
+  Wrote default.project.json.
+  Next steps
+    Run:
+      rogen serve --json
+    In Studio, press Connect in the Rojo plugin.
+    default.project.json is generated, so edit default.rogen.json.
+    Routing guide: https://rogen-roblox.vercel.app/docs/v2/routing
+    'rogen serve' keeps running, so start it in the background.
+  Wrote .gitignore, AGENTS.md and default.rogen.json.
+
+$ rogen write
+exit 0
+stdout: (not shown)
+
+written:
+  .git/
+  .gitignore
+  AGENTS.md
+  default.project.json
+  default.rogen.json
+
+default.rogen.json:
+{
+  "name": "Lobby",
+  "sourcePaths": [
+    "src/common",
+    "src/lobby"
+  ],
+  "routes": {
+    "Shared": "ReplicatedStorage/Shared",
+    "Server": "ServerScriptService",
+    "Client": "StarterPlayer/StarterPlayerScripts",
+    "*": "ReplicatedStorage/Shared"
+  },
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": {
+        "$className": "Folder"
+      }
+    }
+  }
+}
+
+$ rojo sourcemap default.project.json
+Lobby: DataModel
+  ReplicatedStorage: ReplicatedStorage
+    Shared: Folder
+      Combat: Folder
+        Damage: ModuleScript  <- src/common/Combat/Shared/Damage.luau
+  ServerScriptService: ServerScriptService
+    Combat: Folder
+      Hit: Script  <- src/common/Combat/Server/Hit.server.luau
+    Lobby: Folder
+      Main: Script  <- src/lobby/Lobby/Server/Main.server.luau
+  StarterPlayer: StarterPlayer
+    StarterPlayerScripts: StarterPlayerScripts
+      Inventory: Folder
+        Bag: LocalScript  <- src/common/Inventory/Client/Bag.client.luau

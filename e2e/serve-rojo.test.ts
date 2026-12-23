@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import { decode } from "@msgpack/msgpack";
+import { pinnedRojoVersion } from "../scripts/vendor-rojo-tests.js";
 import { describeWithRojo } from "../src/domain/rojo/__tests__/rojo-cli.js";
 import {
 	createProject,
@@ -107,17 +108,18 @@ describeWithRojo("end to end serve", () => {
 	}, 40_000);
 
 	describeOnPosix("where it can run", () => {
-		it("should end the Rojo a killed serve left, and serve again so a new file reaches it", async () => {
+		it("should end the Rojo with a killed serve, and serve again so a new file reaches it", async () => {
 			const first = serve.start();
 			await first.waitFor(() => {
 				expect(first.output).toContain("Serving ");
 			}, 20_000);
 			await first.kill("SIGKILL");
-			expect(await rojoProject(serve.port)).toBe("Game");
+			await eventually(async () => {
+				expect(await rojoProject(serve.port)).toBeUndefined();
+			}, 10_000);
 
 			const second = serve.start();
 			await second.waitFor(() => {
-				expect(second.output).toContain("that a rogen serve (process");
 				expect(second.output).toContain("Serving ");
 			}, 30_000);
 			writeProjectFile(serve.dir, "src/Fresh.luau");
@@ -303,7 +305,7 @@ describeWithRojo("end to end serve", () => {
 		expect(await serving.stop()).toBe(INTERRUPTED_EXIT);
 	}, 60_000);
 
-	it("should find no config for a bare serve at the root of several places", async () => {
+	it("should find no config for a bare serve at the root of a multi-place game", async () => {
 		fs.rmSync(path.join(serve.dir, "default.rogen.json"));
 		writeProjectFile(
 			serve.dir,
@@ -484,7 +486,9 @@ describeWithRojo("end to end serve", () => {
 		expect(lines[1].serving).toEqual(
 			expect.objectContaining({
 				config: "default.rogen.json",
-				version: "7.7.1",
+				version: pinnedRojoVersion(
+					fs.readFileSync("rokit.toml", "utf8")
+				),
 				project: "Game",
 				port: serve.port,
 			})
@@ -570,7 +574,7 @@ describeWithRojo("end to end serve", () => {
 
 		expect(await second.exited).toBe(1);
 		expect(second.output).toContain(
-			`Port ${serve.port} is taken by Rojo serving Game, which rogen serve started for default.rogen.json. Stop it, set a servePort in dist.rogen.json, or run 'rogen serve dist --port`
+			`Port ${serve.port} is taken by Rojo serving Game, which rogen serve started for default.rogen.json. Stop it, change the servePort in dist.rogen.json, or run 'rogen serve dist --port`
 		);
 		expect(await rojoProject(serve.port)).toBe("Game");
 	}, 40_000);

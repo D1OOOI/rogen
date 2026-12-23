@@ -5,6 +5,18 @@ import {
 import { reviewOf } from "./init-of.js";
 
 describe("ReviewPrompts", () => {
+	it("should hold the real keyboard from either view", () => {
+		const real = new MockPromptService([]);
+		const review = reviewOf(real);
+
+		for (const view of [review.quick, review.essential]) {
+			const keys = view.holdKeys();
+			expect(real.keysHeld).toBe(true);
+			keys[Symbol.dispose]();
+			expect(real.keysHeld).toBe(false);
+		}
+	});
+
 	it("should take the default of a quick question without asking", async () => {
 		const real = new MockPromptService([]);
 		const review = reviewOf(real);
@@ -47,7 +59,7 @@ describe("ReviewPrompts", () => {
 		expect(real.asked).toEqual(["Language"]);
 	});
 
-	it("should ask only the quick questions when customising, with the answer given before preselected", async () => {
+	it("should ask only the quick questions when customizing, with the answer given before preselected", async () => {
 		const real = new MockPromptService([
 			"roblox-ts",
 			false,
@@ -66,11 +78,11 @@ describe("ReviewPrompts", () => {
 			review.quick.confirm({ message: "Hook", initialValue: true });
 		await language();
 		await hook();
-		review.begin("customise");
+		review.begin("customize");
 
 		await language();
 		await hook();
-		review.begin("customise");
+		review.begin("customize");
 		await language();
 		const again = await hook();
 
@@ -88,7 +100,7 @@ describe("ReviewPrompts", () => {
 				message: `Add a hook to ${agents}?`,
 				initialValue: true,
 			});
-		review.begin("customise");
+		review.begin("customize");
 		await hook("Claude Code");
 		review.begin("quick");
 
@@ -100,7 +112,7 @@ describe("ReviewPrompts", () => {
 		const review = reviewOf(real);
 		const hook = () =>
 			review.quick.confirm({ message: "Hook", initialValue: true });
-		review.begin("customise");
+		review.begin("customize");
 		await hook();
 		review.undo();
 		review.begin("quick");

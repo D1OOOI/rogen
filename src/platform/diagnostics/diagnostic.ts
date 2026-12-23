@@ -5,6 +5,7 @@ import {
 	toNative,
 	toPosix,
 } from "../../base/path.js";
+import { plural } from "../../base/strings.js";
 
 export enum DiagnosticSeverity {
 	Error,
@@ -74,6 +75,18 @@ export interface Diagnostic extends DiagnosticLocation {
 
 export const isError = (diagnostic: Diagnostic): boolean =>
 	diagnostic.severity === DiagnosticSeverity.Error;
+
+export function countOf(
+	diagnostics: readonly Diagnostic[]
+): string | undefined {
+	const errors = diagnostics.filter(isError).length;
+	const warnings = diagnostics.length - errors;
+	const parts = [
+		...(errors > 0 ? [plural(errors, "error")] : []),
+		...(warnings > 0 ? [plural(warnings, "warning")] : []),
+	];
+	return parts.length > 0 ? parts.join(" and ") : undefined;
+}
 
 export function errorDiagnostic(
 	code: string,
@@ -185,7 +198,8 @@ export function renderDiagnostic(
 	const where = position
 		? `${resource}:${position.line}:${position.column}`
 		: resource;
-	return `${where} - ${diagnosticSummary(diagnostic, cwd, severity)}`;
+	const summary = diagnosticSummary(diagnostic, cwd, severity);
+	return where === "." ? summary : `${where} - ${summary}`;
 }
 
 export function renderDiagnostics(diagnostics: readonly Diagnostic[]): string {

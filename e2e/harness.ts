@@ -1,4 +1,4 @@
-import { afterAll } from "@jest/globals";
+import { afterAll, expect } from "@jest/globals";
 import Ajv, { ValidateFunction } from "ajv";
 import { ChildProcess, execFile, execFileSync, spawn } from "child_process";
 import { createHash } from "crypto";
@@ -11,6 +11,9 @@ import {
 	CommandRegistry,
 	Extensions,
 } from "../src/platform/commands/commands.js";
+import { CASES_DIR } from "./cases.js";
+
+export { CASES_DIR, discoverCases } from "./cases.js";
 import { compareByCodePoint } from "../src/base/collections.js";
 import { toPosix } from "../src/base/path.js";
 import { isWindows } from "../src/base/platform.js";
@@ -18,6 +21,7 @@ import { outputJsonSchema } from "../src/platform/output/__tests__/output-json-s
 import { OutputShape } from "../src/platform/output/output-shape.js";
 import { failureShape } from "../src/platform/diagnostics/diagnostic-json.js";
 import { Registry } from "../src/platform/registry/registry.js";
+import { RojoServer } from "../src/domain/runner/rojo-server.js";
 import "../src/commands/build/build-command.js";
 import "../src/commands/check/check-command.js";
 import "../src/commands/fmt-project/fmt-project-command.js";
@@ -36,8 +40,6 @@ const execFileAsync = promisify(execFile);
 
 const EXTERNAL_STEP = "$";
 
-export const CASES_DIR = path.resolve("e2e/cases");
-
 const RUN_TIMEOUT_MS = 20_000;
 
 export const NETWORK_TIMEOUT_MS = 180_000;
@@ -54,6 +56,7 @@ export interface CaseSpec {
 	readonly place?: string;
 	readonly tools?: Readonly<Record<string, string>>;
 	readonly network?: boolean;
+	readonly windows?: boolean;
 }
 
 const SPEC_KEYS: Record<keyof CaseSpec, true> = {
@@ -68,6 +71,7 @@ const SPEC_KEYS: Record<keyof CaseSpec, true> = {
 	place: true,
 	tools: true,
 	network: true,
+	windows: true,
 };
 
 const FILE_CACHE = fs.mkdtempSync(path.join(os.tmpdir(), "rogen-e2e-cache-"));
@@ -89,6 +93,19 @@ function childEnv(extra: Readonly<Record<string, string>> = {}) {
 	);
 }
 
+const CODING_AGENT_VARIABLES = [
+	"CLAUDECODE",
+	"CODEX_SANDBOX",
+	"CODEX_THREAD_ID",
+	"CURSOR_AGENT",
+	"GEMINI_CLI",
+	"COPILOT_AGENT",
+	"OPENCODE",
+	"CLINE_ACTIVE",
+	"AGENT",
+	"AI_AGENT",
+];
+
 function withoutCiVariables(
 	env: NodeJS.ProcessEnv,
 	caseEnv: Readonly<Record<string, string>>
@@ -96,6 +113,8 @@ function withoutCiVariables(
 	if (!("GITHUB_ACTIONS" in caseEnv)) delete env.GITHUB_ACTIONS;
 	if (!("CI" in caseEnv)) delete env.CI;
 	delete env.GITHUB_WORKSPACE;
+	for (const name of CODING_AGENT_VARIABLES)
+		if (!(name in caseEnv)) delete env[name];
 	return env;
 }
 
@@ -125,21 +144,6 @@ interface SourcemapNode {
 	readonly className: string;
 	readonly filePaths?: readonly string[];
 	readonly children?: readonly SourcemapNode[];
-}
-
-export function discoverCases(root = CASES_DIR): string[] {
-	const found: string[] = [];
-	const visit = (dir: string) => {
-		if (fs.existsSync(path.join(dir, "project"))) {
-			found.push(path.relative(root, dir).split(path.sep).join("/"));
-			return;
-		}
-		for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-			if (entry.isDirectory()) visit(path.join(dir, entry.name));
-		}
-	};
-	visit(root);
-	return found.sort();
 }
 
 const BINARY = process.env.ROGEN_E2E_BINARY;
@@ -236,7 +240,7 @@ export async function runCase(cli: string, name: string): Promise<string> {
 			sections.push(
 				formatStep(
 					external ? [program, ...programArgs] : ["rogen", ...args],
-					external ? result : withPosixPaths(result),
+					result,
 					!external && showsStdout(args, spec),
 					spec.stdin
 				)
@@ -287,6 +291,10 @@ function fileStep(
 	const same =
 		program !== "cmp" || fs.readFileSync(from).equals(fs.readFileSync(to));
 	return { exitCode: same ? 0 : 1, stdout: "", stderr: "" };
+}
+
+export function skipsWindows(name: string): boolean {
+	return WINDOWS && readSpec(path.join(CASES_DIR, name)).windows === false;
 }
 
 export function needsShell(name: string): boolean {
@@ -636,47 +644,44 @@ function changedFiles(
 
 function normalize(text: string, dir: string): string {
 	const real = [dir, fs.realpathSync(dir), fs.realpathSync.native(dir)];
-	const roots = new Set([...real, ...real.map(toPosix)]);
+	const escaped = real.map((root) => JSON.stringify(root).slice(1, -1));
+	const roots = new Set([...real, ...real.map(toPosix), ...escaped]);
 	let result = text;
 	for (const root of [...roots].sort((a, b) => b.length - a.length))
 		result = result.split(root).join("<dir>");
 	return result
 		.replace(/\r\n/g, "\n")
 		.replace(/^(\s*"version": )"[^"]*"/gm, '$1"<version>"')
-		.replace(/^(\s*rogen )(?:unknown|\d+\.\d+\.\d+\S*)$/gm, "$1<version>");
+		.replace(/^(\s*rogen )(?:unknown|\d+\.\d+\.\d+\S*)$/gm, "$1<version>")
+		.split("\n")
+		.map((line) =>
+			line.includes(RojoServer.REPOSITORY)
+				? line.replace(`${RojoServer.PINNED}"`, '<pinned>"')
+				: line
+		)
+		.join("\n");
 }
 
 const WINDOWS_NOT_FOUND =
 	"The system cannot find the path specified. (os error 3)";
 
-function posixLine(line: string): string {
-	try {
-		return JSON.stringify(
-			JSON.parse(line, (_, value: unknown) =>
-				typeof value === "string" ? toPosix(value) : value
-			)
+/**
+ * The form two outputs are compared in. On Windows every run of backslashes
+ * reads as one slash, on both sides, so a backslash that separates no path
+ * still matches itself.
+ */
+export function comparable(text: string, windows = WINDOWS): string {
+	if (!windows) return text;
+	return text
+		.replace(/\\+/g, "/")
+		.replaceAll(
+			WINDOWS_NOT_FOUND,
+			"No such file or directory (os error 2)"
 		);
-	} catch {
-		return toPosix(line);
-	}
 }
 
-function withPosixPaths(result: RunResult): RunResult {
-	if (!WINDOWS) return result;
-	const posix = (text: string) =>
-		text
-			.split("\n")
-			.map(posixLine)
-			.join("\n")
-			.replaceAll(
-				WINDOWS_NOT_FOUND,
-				"No such file or directory (os error 2)"
-			);
-	return {
-		...result,
-		stdout: posix(result.stdout),
-		stderr: posix(result.stderr),
-	};
+export function expectSameOutput(actual: string, expected: string): void {
+	expect(comparable(actual)).toBe(comparable(expected));
 }
 
 export function createProject(files: Readonly<Record<string, string>>): {

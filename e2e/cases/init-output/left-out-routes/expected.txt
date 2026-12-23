@@ -2,17 +2,16 @@ $ rogen init --non-interactive --skip-git
 exit 0
 stdout:
   rogen init
-  Left out the routes Server and Client, which would move folders and files of src named so. Rename them to route them.
-  Lifting default.project.json into default.rogen.json, since Rogen replaces default.project.json on every write.
-  Left out ReplicatedStorage/Lib, since it points into src and Rogen generates that code now.
-  Defaults: a place, luau, agent rules. See 'rogen init --help' to change them.
+  Defaults: luau, agent rules. See 'rogen init --help' to change them.
   Wrote default.project.json.
   Next steps
     Run:
-      rogen serve
+      rogen serve --json
     In Studio, press Connect in the Rojo plugin.
-    Edit default.rogen.json, not default.project.json, which 'rogen write' replaces. Routes and the tree: https://rogen-roblox.vercel.app/docs/v2/routing
-  Wrote 2 files.
+    default.project.json is generated, so edit default.rogen.json.
+    Routing guide: https://rogen-roblox.vercel.app/docs/v2/routing
+    'rogen serve' keeps running, so start it in the background.
+  Wrote AGENTS.md and default.rogen.json.
 
 written:
   AGENTS.md
@@ -30,8 +29,7 @@ default.rogen.json:
     "*": "ReplicatedStorage/Lib"
   },
   "tree": {
-    "$className": "DataModel",
-    "ReplicatedStorage": {}
+    "$className": "DataModel"
   }
 }
 

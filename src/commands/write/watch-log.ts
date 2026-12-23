@@ -6,7 +6,11 @@ import {
 	WatchCause,
 	WatchUpdate,
 } from "../../domain/watch/watch-service.js";
-import { Diagnostic, isError } from "../../platform/diagnostics/diagnostic.js";
+import {
+	Diagnostic,
+	countOf,
+	isError,
+} from "../../platform/diagnostics/diagnostic.js";
 import { DiagnosticsError } from "../../platform/diagnostics/diagnostics-error.js";
 import {
 	FileChange,
@@ -41,17 +45,20 @@ import { OutcomeLog } from "./outcome-log.js";
 
 interface WatchChange {
 	readonly sourceFiles: number;
+	readonly folders: number;
 	readonly configFiles: readonly string[];
 	readonly reloaded: boolean;
 }
 
 function describeChange({
 	sourceFiles,
+	folders,
 	configFiles,
 	reloaded,
 }: WatchChange): string {
 	const parts: string[] = [];
 	if (sourceFiles > 0) parts.push(`${plural(sourceFiles, "file")} changed`);
+	else if (folders > 0) parts.push(`${plural(folders, "folder")} changed`);
 	if (configFiles.length > 0) parts.push(`${configFiles.join(", ")} changed`);
 	if (reloaded) parts.push("reloaded");
 	return parts.join(" · ");
@@ -98,6 +105,7 @@ function titleOf(cause: WatchCause, cwd: string): string {
 		case "change":
 			return describeChange({
 				sourceFiles: cause.sourceFiles,
+				folders: cause.folders,
 				configFiles: cause.configFiles.map((file) =>
 					configPath(cwd, file)
 				),
@@ -110,13 +118,8 @@ function counted(
 	diagnostics: readonly Diagnostic[],
 	what: string
 ): string | undefined {
-	const errors = diagnostics.filter(isError).length;
-	const warnings = diagnostics.length - errors;
-	const parts = [
-		...(errors > 0 ? [plural(errors, "error")] : []),
-		...(warnings > 0 ? [plural(warnings, "warning")] : []),
-	];
-	return parts.length > 0 ? `${parts.join(" and ")} ${what}` : undefined;
+	const count = countOf(diagnostics);
+	return count && `${count} ${what}`;
 }
 
 export interface WatchReporter {

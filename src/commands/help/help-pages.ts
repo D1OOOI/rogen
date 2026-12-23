@@ -1,6 +1,6 @@
 import { compareByCodePoint } from "../../base/collections.js";
 import { DefaultCommandExitCodes, UsageError } from "../../base/errors.js";
-import { closestMatch } from "../../base/strings.js";
+import { closestMatch, wrappedWords } from "../../base/strings.js";
 import { Command } from "../../platform/commands/commands.js";
 import {
 	GlobalOptions,
@@ -24,6 +24,7 @@ function codeNamed(name: string): string | undefined {
 }
 
 const ROOT_EXAMPLES = [
+	"rogen init",
 	"rogen write",
 	"rogen serve",
 	"rogen help build",
@@ -51,15 +52,7 @@ function wrapped(text: string, width: number): string[] {
 		return wrapped(text.slice(2), width - 2).map((line, index) =>
 			index === 0 ? `- ${line}` : `  ${line}`
 		);
-	const lines: string[] = [];
-	let line = "";
-	for (const word of text.split(" ")) {
-		if (line && line.length + 1 + word.length > width) {
-			lines.push(line);
-			line = word;
-		} else line = line ? `${line} ${word}` : word;
-	}
-	return [...lines, line];
+	return wrappedWords(text, width);
 }
 
 const capitalised = (name: string) =>
@@ -131,16 +124,35 @@ function formatColumns(rows: [string, string][]): string[] {
 	);
 }
 
+const COMMAND_ORDER = [
+	"init",
+	"serve",
+	"build",
+	"write",
+	"check",
+	"where",
+	"sourcemap",
+	"syncback",
+	"upload",
+	"plugin",
+	"fmt-project",
+	"doc",
+	"help",
+];
+
+const rank = (id: string) => {
+	const index = COMMAND_ORDER.indexOf(id);
+	return index === -1 ? COMMAND_ORDER.length : index;
+};
+
 const sortedOptions = (options: readonly OptionDescriptor[]) =>
 	[...options].sort((a, b) => compareByCodePoint(a.name, b.name));
 
 function formatSections(
-	header: string,
 	description: string,
 	sections: readonly (readonly [string, readonly string[]])[]
 ): string {
 	return [
-		header,
 		...wrapped(description, WIDTH),
 		...sections
 			.filter(([, lines]) => lines.length > 0)
@@ -153,15 +165,16 @@ function formatHelp(
 	globalOptions: readonly OptionDescriptor[]
 ): string {
 	const subcommands = [...commands.values()]
-		.sort((a, b) => compareByCodePoint(a.id, b.id))
+		.sort(
+			(a, b) => rank(a.id) - rank(b.id) || compareByCodePoint(a.id, b.id)
+		)
 		.map((command): [string, string] => [
 			command.id,
 			command.metadata.summary,
 		]);
 	return [
 		formatSections(
-			"rogen",
-			"A superset of Rojo that generates Rojo project files from your file system",
+			"A Rojo superset where each feature's code lives in one folder, from server to client.",
 			[
 				["USAGE", [`${INDENT}rogen [OPTIONS] <SUBCOMMAND>`]],
 				[
@@ -178,7 +191,7 @@ function formatHelp(
 		),
 		"",
 		...wrapped(
-			"Run 'rogen help <command>' for details on a command, 'rogen doc <topic>' to read a topic, and 'rogen help <code>' to explain a diagnostic code.",
+			`Run 'rogen help <command>' for details on a command, 'rogen doc <topic>' to read a topic (${DocTopics.NAMES.join(", ")}), and 'rogen help <code>' to explain a diagnostic code.`,
 			WIDTH
 		),
 	].join("\n");
@@ -200,7 +213,7 @@ function formatCommandHelp(
 		.join(" ");
 	const subcommands = args.flatMap((arg) => arg.subcommands ?? []);
 
-	const text = formatSections(`rogen-${command.id}`, description, [
+	const text = formatSections(description, [
 		["USAGE", [`${INDENT}${usage}`]],
 		[
 			"ARGS",
@@ -269,10 +282,12 @@ export class HelpPages {
 			const { codes } = HelpDocument.codes(target.prefix);
 			const codeWidth = Math.max(...codes.map(({ code }) => code.length));
 			const indent = " ".repeat(codeWidth + 2);
+			const labels = codes.map(({ severities }) => severities.join("/"));
+			const labelWidth = Math.max(...labels.map(({ length }) => length));
 			return codes
-				.map(({ code, severity, summary }) =>
+				.map(({ code, summary }, at) =>
 					wrapped(
-						`${severity === "error" ? "error  " : "warning"} ${summary}`,
+						`${labels[at].padEnd(labelWidth)} ${summary}`,
 						WIDTH - codeWidth - 2
 					)
 						.map((line, index) =>
@@ -301,20 +316,28 @@ export class HelpPages {
 		if (isCode(target)) codes.forEach((code) => add(code, code));
 		else {
 			[...this.commands.keys()].forEach((name) => add(name, name));
+			DocTopics.NAMES.forEach((name) => add(name, name));
 			codes.forEach((code) =>
 				add(code.slice(code.indexOf(".") + 1), code)
 			);
 		}
-		const what = isCode(target) ? "diagnostic code" : "command";
+		const what = isCode(target)
+			? "diagnostic code"
+			: "command, topic or code";
 		const closest = closestMatch(target, named.keys());
 		const suggestion = closest && named.get(closest);
+		const prefix = codes.some((code) =>
+			code.toLowerCase().startsWith(`${target.toLowerCase()}.`)
+		);
 		return new UsageError(
 			`Unknown ${what} "${target}".`,
-			suggestion
-				? `Did you mean 'rogen help ${suggestion}'?`
-				: isCode(target)
-					? "Run 'rogen help codes' to see every code."
-					: "Run 'rogen help' to see the commands."
+			prefix
+				? `Run 'rogen help codes ${target.toLowerCase()}' for the codes that start with it.`
+				: suggestion
+					? `Did you mean 'rogen help ${suggestion}'?`
+					: isCode(target)
+						? "Run 'rogen help codes' to see every code."
+						: "Run 'rogen help' to see the commands, or 'rogen help codes' for the codes."
 		);
 	}
 }

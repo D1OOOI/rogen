@@ -10,6 +10,7 @@ import {
 	ProjectWrites,
 	SetupProject,
 } from "./project-code.js";
+import { WrittenTree } from "../rojo/project-text.js";
 import { SampleGame } from "./sample-game.js";
 import { StartingPlaces } from "./starter-places.js";
 import { ProjectTree } from "./tree-plan.js";
@@ -29,8 +30,7 @@ export class NewStarter implements SetupProject {
 		readonly writes: ProjectWrites,
 		readonly places: StartingPlaces | undefined,
 		readonly game: SampleGame | undefined,
-		readonly scaffold: StarterScaffold | undefined,
-		readonly leftPlaces: readonly string[]
+		readonly scaffold: StarterScaffold | undefined
 	) {}
 
 	static serveCommand(places: StartingPlaces | undefined): string {
@@ -39,6 +39,10 @@ export class NewStarter implements SetupProject {
 
 	get tree(): ProjectTree {
 		return { kind: "new", ...(this.game && { game: this.game }) };
+	}
+
+	get written(): WrittenTree | undefined {
+		return this.game?.written;
 	}
 
 	get name(): string | undefined {
@@ -57,17 +61,13 @@ export class NewStarter implements SetupProject {
 		return this.places?.outputPrefix ?? "";
 	}
 
-	summarise(builder: InitPlanBuilder, shown: ReadonlySet<string>): void {
+	summarise(builder: InitPlanBuilder): void {
 		const project = [
-			...(shown.has("places")
-				? []
-				: [this.places ? "several places" : "one place"]),
-			...(shown.has("language") ? [] : [this.code.language.copy.label]),
+			this.code.language.copy.label,
+			this.places ? "multi-place" : "single place",
 		];
-		if (project.length > 0)
-			builder.addSummary("Project", project.join(", "));
-		if (this.game && !shown.has("sample"))
-			builder.addSummary("Sample", "Greeter");
+		builder.addSummary({ area: "Project", text: project.join(", ") });
+		if (this.game) builder.addSummary({ area: "Sample", text: "Greeter" });
 	}
 
 	plan(builder: InitPlanBuilder, code: CodePlan): void {
@@ -79,10 +79,6 @@ export class NewStarter implements SetupProject {
 		}
 		for (const note of code.notes) builder.addNote(note);
 		if (!places && code.othersNote) builder.addNote(code.othersNote);
-		if (scaffold)
-			builder.addNote(
-				`Starts from create-roblox-ts, which writes package.json${places ? "" : ", tsconfig.json"} and the compiler's settings.`
-			);
 		if (code.compilerNote) builder.addNote(code.compilerNote);
 		if (this.game) builder.addNote(this.sampleNote(builder));
 		this.planNextSteps(builder, code);
@@ -109,16 +105,18 @@ export class NewStarter implements SetupProject {
 		const wroteReadme = writes.files.some(
 			({ fileName }) => fileName === "README.md"
 		);
-		builder.addEdit(
-			wroteReadme
-				? `See README.md for ${places ? "routes, the tree and adding a place" : "routes and the tree"}.`
-				: `${code.configEdit} Routes and the tree: ${DOCS_URL}/${places ? "multi-place" : "routing"}`
-		);
-		builder.addRun(
-			...(compiler ? [compiler.compileCommand] : []),
-			...(this.leftPlaces.length > 0
-				? []
-				: [NewStarter.serveCommand(places)])
-		);
+		if (wroteReadme)
+			builder.addEdit(
+				`README.md says where code goes${places ? " and how to add a place" : ""}.`
+			);
+		else
+			builder.addEdit(
+				code.configEdit,
+				places
+					? `Multi-place guide: ${DOCS_URL}/multi-place`
+					: `Routing guide: ${DOCS_URL}/routing`
+			);
+		builder.addRun(...(compiler ? [compiler.compileCommand] : []));
+		builder.addServe(NewStarter.serveCommand(places));
 	}
 }

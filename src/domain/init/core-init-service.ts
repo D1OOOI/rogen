@@ -1,12 +1,18 @@
 import path from "path";
+import { joinedWithAnd } from "../../base/strings.js";
+import { ProjectFiles } from "./project-files.js";
 import { Disposable, toDisposable } from "../../base/disposable.js";
 import { ErrorUtils, UsageError } from "../../base/errors.js";
 import {
+	ancestors,
+	contains,
 	isInside,
 	samePath,
 	selfAndAncestors,
 	toPosix,
 } from "../../base/path.js";
+import { parse } from "../../base/jsonc.js";
+import { isObject } from "../../base/objects.js";
 import { Result, err, ok, tryWithAsync } from "../../base/result.js";
 import {
 	Diagnostic,
@@ -22,11 +28,13 @@ import { EnvironmentService } from "../../platform/environment/environment-servi
 import { FileDraft } from "../../platform/file-system/draft-file-reader.js";
 import { FileSystemService } from "../../platform/file-system/file-system-service.js";
 import { PromptService } from "../../platform/prompt/prompt-service.js";
-import { ConfigService } from "../config/config-service.js";
-import { DEFAULT_PROJECT_FILE } from "../config/config.js";
+import { ConfigService, validFile } from "../config/config-service.js";
+import { isConfigFileName } from "../config/config.js";
+import { ResolvedConfig } from "../config/resolved-config.js";
+import { isProjectFileName } from "../rojo/rojo-project.js";
 import { ToolchainService } from "../toolchain/toolchain-service.js";
 import { WriteService } from "../write/write-service.js";
-import { isRouteRespelling } from "../write/write.js";
+import { isRouteRespelling, writesDataModel } from "../write/write.js";
 import { CodeFinder } from "./code-finder.js";
 import { InitDirectory } from "./init-directory.js";
 import { InitPlanBuilder } from "./init-plan-builder.js";
@@ -48,11 +56,11 @@ import {
 	booleanFlag,
 } from "./init-service.js";
 import { ReviewMode, ReviewPrompts } from "./review-prompts.js";
-import { InitSummary } from "./init-summary.js";
+import { InitSummary, SUMMARY_WIDTH } from "./init-summary.js";
 import { Setup } from "./setup.js";
 import { ProjectSetup } from "./project-setup.js";
 import { ToolchainSetup } from "./toolchain-setup.js";
-import { ServerFinder } from "../runner/server-finder.js";
+import { RojoRunner } from "../runner/rojo-runner.js";
 import { LiftCheck } from "./lift-check.js";
 import { ToolLocator } from "../toolchain/tool-locator.js";
 import {
@@ -147,7 +155,6 @@ export class CoreInitService implements InitService {
 	private readonly agentReader: AgentReader;
 	private readonly writer: InitWriter;
 	private readonly git: GitRepository;
-	private readonly finder: ServerFinder;
 	private readonly migrations = new Set<ProjectMigration>();
 
 	constructor(
@@ -160,22 +167,26 @@ export class CoreInitService implements InitService {
 		@ToolLocator private readonly locator: ToolLocator,
 		@ConfigService private readonly configService: ConfigService,
 		@WriteService private readonly writeService: WriteService,
+		@RojoRunner private readonly finder: RojoRunner,
 		@InstantiationService
 		private readonly instantiationService: InstantiationService
 	) {
 		this.agentReader = instantiationService.createInstance(AgentReader);
 		this.git = instantiationService.createInstance(GitRepository);
-		this.finder = instantiationService.createInstance(ServerFinder);
 		this.writer = instantiationService.createInstance(InitWriter, this.git);
 	}
 
 	async plan(
 		options: InitOptions = {}
 	): Promise<Result<InitPlan | undefined, Error>> {
-		const { ask = true, choices = {} } = options;
+		const {
+			ask = true,
+			choices = {},
+			prompts = this.promptService,
+		} = options;
 		const read = await this.read(options);
 		if (read.isErr()) return read;
-		if (!(ask && this.promptService.isInteractive))
+		if (!(ask && prompts.isInteractive))
 			return this.planWithin(
 				read.value,
 				this.instantiationService.createInstance(
@@ -185,53 +196,63 @@ export class CoreInitService implements InitService {
 					undefined
 				)
 			);
-		const prompts = this.instantiationService.createInstance(ReviewPrompts);
-		let shown: { plan: InitPlan; customisable: boolean } | undefined;
+		const review = new ReviewPrompts(prompts);
+		let shown: { plan: InitPlan; customizable: boolean } | undefined;
 		let mode: ReviewMode = "quick";
 		for (;;) {
-			prompts.begin(mode);
+			review.begin(mode);
 			const planned = await this.planWithin(
 				read.value,
 				this.instantiationService.createInstance(
 					InitQuestions,
 					true,
 					choices,
-					prompts
+					review
 				)
 			);
 			if (planned.isErr()) return planned;
 			if (planned.value) {
-				if (prompts.asked === 0 && planned.value.moves.length === 0)
+				if (review.asked === 0 && planned.value.moves.length === 0)
 					return planned;
 				shown = {
 					plan: planned.value,
-					customisable: prompts.customisable > 0,
+					customizable: review.customizable > 0,
 				};
-			} else if (shown) prompts.undo();
+			} else if (shown) review.undo();
 			else return planned;
-			const verdict = await this.accepted(shown.plan, shown.customisable);
-			if (verdict === "yes") return ok(shown.plan);
+			const verdict = await this.accepted(
+				prompts,
+				shown.plan,
+				shown.customizable
+			);
+			if (verdict === "yes") return ok({ ...shown.plan, reviewed: true });
 			if (verdict === "cancel") return ok(undefined);
-			mode = "customise";
+			mode = "customize";
 		}
 	}
 
 	private accepted(
+		prompts: PromptService,
 		plan: InitPlan,
-		customisable: boolean
-	): Promise<"yes" | "customise" | "cancel" | undefined> {
-		return this.promptService
-			.select<"yes" | "customise" | "cancel">({
+		customizable: boolean
+	): Promise<"yes" | "customize" | "cancel" | undefined> {
+		return prompts
+			.select<"yes" | "customize" | "cancel">({
 				message: QUESTIONS[plan.action],
-				description: InitSummary.lines(plan).join("\n"),
+				description: InitSummary.lines(
+					plan,
+					Math.min(
+						SUMMARY_WIDTH,
+						prompts.detailWidth ?? SUMMARY_WIDTH
+					)
+				).join("\n"),
 				choices: [
 					{ value: "yes", label: "Yes" },
-					...(customisable
+					...(customizable
 						? [
 								{
-									value: "customise" as const,
-									label: "Customise",
-									hint: "change the defaults",
+									value: "customize" as const,
+									label: "Customize",
 								},
 							]
 						: []),
@@ -266,10 +287,7 @@ export class CoreInitService implements InitService {
 			agents: once(() => this.agentsIn(directory.value)),
 			toolchain: once(() => this.toolchainSetupIn(directory.value)),
 			needsGitInit: once(() => this.git.needsInit(directory.value.path)),
-			lift: this.instantiationService.createInstance(
-				LiftCheck,
-				this.finder
-			),
+			lift: this.instantiationService.createInstance(LiftCheck),
 		});
 	}
 
@@ -378,10 +396,88 @@ export class CoreInitService implements InitService {
 		);
 	}
 
+	private async *enclosingConfigs(
+		folder: string
+	): AsyncGenerator<{ file: string; config: ResolvedConfig }> {
+		for (const above of ancestors(folder)) {
+			for (const file of await this.configService.configsIn(above)) {
+				const config = validFile(
+					await this.configService.read(file)
+				)?.config;
+				if (config) yield { file, config };
+			}
+		}
+	}
+
+	private async nestsDataModel(plan: InitPlan): Promise<Result<void, Error>> {
+		const roots = plan.files.flatMap(({ fileName, content }) => {
+			const project = isConfigFileName(fileName)
+				? parse(content)
+				: undefined;
+			return project?.isOk() && isObject(project.value)
+				? [project.value]
+				: [];
+		});
+		if (!roots.some(writesDataModel)) return ok(undefined);
+		for await (const { file, config } of this.enclosingConfigs(
+			plan.directory
+		))
+			if (
+				config.sourcePaths.some((sourcePath) =>
+					contains(sourcePath, plan.directory)
+				)
+			)
+				return err(
+					new UsageError(
+						`${this.shown(plan.directory)} is inside a source path of ${this.shown(file)}, so a project there would nest a DataModel inside that game.`,
+						"Run 'rogen init' in a folder outside the source paths, such as beside them, or give it a --kind of model or plugin."
+					)
+				);
+		return ok(undefined);
+	}
+
+	private shown(file: string): string {
+		return toPosix(path.relative(this.environmentService.cwd, file)) || ".";
+	}
+
+	private async notAFolder(
+		directory: string
+	): Promise<{ path: string; dangling: boolean } | undefined> {
+		if (
+			!(await this.fileSystemService.exists(directory)) &&
+			(await this.isDanglingLink(directory))
+		)
+			return { path: directory, dangling: true };
+		for (const folder of selfAndAncestors(directory))
+			if (await this.fileSystemService.exists(folder))
+				return (await this.fileSystemService.isDirectory(folder))
+					? undefined
+					: { path: folder, dangling: false };
+		return undefined;
+	}
+
+	private async isDanglingLink(directory: string): Promise<boolean> {
+		const beside = await tryWithAsync(() =>
+			this.fileSystemService.readDirectory(path.dirname(directory))
+		);
+		return (
+			beside.isOk() &&
+			beside.value.some(([name]) => name === path.basename(directory))
+		);
+	}
+
 	private async prepare(
 		directory: string,
 		mayBeNew: boolean
 	): Promise<Result<InitDirectory, Error>> {
+		const blocked = mayBeNew ? await this.notAFolder(directory) : undefined;
+		if (blocked)
+			return err(
+				new UsageError(
+					`"${path.relative(this.environmentService.cwd, blocked.path)}" ${blocked.dangling ? "is a link to nothing" : "is a file"}, and init needs a folder.`,
+					"Name a folder, such as 'rogen init my-game'."
+				)
+			);
 		const missing =
 			mayBeNew && !(await this.fileSystemService.exists(directory));
 		const listing = !missing
@@ -404,8 +500,11 @@ export class CoreInitService implements InitService {
 				await this.instantiationService
 					.createInstance(CodeFinder)
 					.layoutOf(directory, workspace),
-				entries.has(DEFAULT_PROJECT_FILE) &&
-					(await this.git.tracks(directory, DEFAULT_PROJECT_FILE)),
+				await this.trackedAmong(
+					directory,
+					entries,
+					[...entries].filter(isProjectFileName)
+				),
 				undefined,
 				await this.trackedAmong(directory, entries, [
 					...(workspace.packageManager?.installedDirs ?? []),
@@ -431,6 +530,14 @@ export class CoreInitService implements InitService {
 		read: FolderRead,
 		questions: InitQuestions
 	): Promise<Result<InitPlan | undefined, Error>> {
+		const places = await this.nestedPlacesIn(read.directory);
+		if (places.length > 0)
+			return err(
+				new UsageError(
+					`${joinedWithAnd(places)} ${places.length === 1 ? "is a place" : "are places"} of ${places.length === 1 ? "its" : "their"} own, and a config here would mount ${places.length === 1 ? "it" : "them"} inside this one.`,
+					`Run 'rogen init <folder>' in ${places.length === 1 ? "it" : "each"}, such as 'rogen init ${places[0]}'. To mount ${places.length === 1 ? "it" : "them"} here anyway, write default.rogen.json yourself.`
+				)
+			);
 		const agents = await this.agentSetupIn(read, questions);
 		if (agents.isErr()) return agents;
 		return this.planWith(read, questions, [
@@ -442,6 +549,16 @@ export class CoreInitService implements InitService {
 			agents.value,
 			await read.toolchain(),
 		]);
+	}
+
+	private async nestedPlacesIn(directory: InitDirectory): Promise<string[]> {
+		if (directory.otherProjectFiles().length > 0) return [];
+		return this.instantiationService
+			.createInstance(ProjectFiles, directory.path)
+			.nestedPlaces([
+				...directory.workspace.packageDirs,
+				...(directory.workspace.packageManager?.installedDirs ?? []),
+			]);
 	}
 
 	private async toolchainSetupIn(
@@ -495,12 +612,15 @@ export class CoreInitService implements InitService {
 			read.directory,
 			questions.interactive,
 			questions.decided,
-			this.environmentService.cwd
+			this.environmentService.cwd,
+			this.environmentService.isPlain
 		);
 		if (action) builder.setAction(action);
 		for (const { setup, choices } of answered) setup.plan(choices, builder);
 		const plan = builder.build();
 		if (plan.isErr()) return err(new DiagnosticsError(plan.error));
+		const nested = await this.nestsDataModel(plan.value);
+		if (nested.isErr()) return nested;
 		const renamed = await this.withRouteSpellings(plan.value);
 		const lifted = await this.withLiftChecked(renamed, read.lift);
 		if (lifted.isErr()) return lifted;
@@ -515,16 +635,20 @@ export class CoreInitService implements InitService {
 		plan: InitPlan,
 		check: LiftCheck
 	): Promise<Result<InitPlan, Error>> {
-		const file = plan.liftedFrom;
-		if (file === undefined) return ok(plan);
+		const files = plan.liftedFrom ?? [];
+		if (files.length === 0) return ok(plan);
 		const draft = this.writeService.openDraft(draftOf(plan));
 		try {
-			const verdict = await check.verdict(plan, file, draft);
-			if (verdict.kind === "differs")
-				return err(new DiagnosticsError([verdict.error]));
+			const notes: string[] = [];
+			for (const file of files) {
+				const verdict = await check.verdict(plan, file, draft);
+				if (verdict.kind === "differs" || verdict.kind === "unreadable")
+					return err(new DiagnosticsError([verdict.error]));
+				if (verdict.kind === "unchecked") notes.push(verdict.note);
+			}
 			return ok(
-				verdict.kind === "unchecked"
-					? { ...plan, notes: [...plan.notes, verdict.note] }
+				notes.length > 0
+					? { ...plan, notes: [...plan.notes, ...notes] }
 					: plan
 			);
 		} finally {

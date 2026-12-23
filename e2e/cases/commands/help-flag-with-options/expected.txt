@@ -1,7 +1,6 @@
 $ rogen build --output game.rbxl --help
 exit 0
 stdout:
-  rogen-build
   Writes the project file, then builds a place, model or plugin from it with Rojo, as 'rojo build'
   does. Give -o or -p. To write only the project file, run 'rogen write'.
   
@@ -13,7 +12,7 @@ stdout:
                    dist.rogen.json. Without one: default.rogen.json here, else default.project.json.
   
   OPTIONS:
-          --color <COLOR>      Whether to colour the output. [default: auto] [possible values: auto,
+          --color <COLOR>      Whether to color the output. [default: auto] [possible values: auto,
                                always, never]
       -h, --help               Print help.
           --json               Print one JSON document instead of text.
@@ -31,7 +30,8 @@ stdout:
   
   EXIT CODES:
       0        done (warnings included)
-      1        the project has errors, or Rojo failed
+      1        the project has errors, or Rojo failed; with --watch, also when Rojo stops watching on
+               its own, as after a failed first build, or crashes again right after a restart
       2        the command line is wrong
       128+N    stopped by a signal: 130 for Ctrl+C, 143 for SIGTERM, 129 for SIGHUP
   
@@ -94,7 +94,7 @@ stdout:
     ],
     "exitCodes": {
       "0": "done (warnings included)",
-      "1": "the project has errors, or Rojo failed",
+      "1": "the project has errors, or Rojo failed; with --watch, also when Rojo stops watching on its own, as after a failed first build, or crashes again right after a restart",
       "2": "the command line is wrong",
       "128+N": "stopped by a signal: 130 for Ctrl+C, 143 for SIGTERM, 129 for SIGHUP"
     },
@@ -107,7 +107,7 @@ stdout:
       "WriteEntry": "{config:string,projectFile:string|null,outcome:\"wrote\"|\"unchanged\"|\"wouldWrite\"|\"notWritten\",blockedBy?:[string],diagnostics:[Diagnostic]}",
       "Diagnostic": "{file:string,line?:int,column?:int,severity:\"error\"|\"warning\",code:string,message:string,details?:[string],url:string,related?:[{file:string,message:string}],fixes?:[Fix]}",
       "Fix": "{rename:{from:string,to:string}}|{replace:{file:string,line:int,column:int,from:string,to:string}}|{run:{command:string,cwd:string}}",
-      "RojoEntry": "{command:\"build\",outcome:\"built\"|\"failed\"|\"notRun\",projectFile:string|null,output?:string,plugin?:string,messages:[{severity:\"error\"|\"warning\"|\"info\",message:string,details?:[string]}],diagnostics?:[Diagnostic],error?:Error}",
+      "RojoEntry": "{command:\"build\",output?:string,plugin?:string,outcome:\"built\"|\"failed\"|\"notRun\",projectFile:string|null,messages:[{severity:\"error\"|\"warning\"|\"info\",message:string,details?:[string]}],diagnostics?:[Diagnostic],error?:Error}",
       "Error": "{kind:\"usage\"|\"project\"|\"tool\"|\"io\"|\"cancelled\"|\"internal\",message:string,hint?:string}"
     }
   }
@@ -115,7 +115,6 @@ stdout:
 $ rogen help --help
 exit 0
 stdout:
-  rogen-help
   Prints usage, a command's details, or what a diagnostic code means.
   
   USAGE:
@@ -127,7 +126,7 @@ stdout:
       <PREFIX>    With 'codes': only the codes that start with it, such as route or route.stray.
   
   OPTIONS:
-          --color <COLOR>    Whether to colour the output. [default: auto] [possible values: auto,
+          --color <COLOR>    Whether to color the output. [default: auto] [possible values: auto,
                              always, never]
       -h, --help             Print help.
           --json             Print one JSON document instead of text.
@@ -136,7 +135,7 @@ stdout:
       -V, --version          Print the version.
   
   EXIT CODES:
-      0        done (warnings included)
+      0        done
       1        an error stopped it
       2        the command line is wrong
       128+N    stopped by a signal: 130 for Ctrl+C, 143 for SIGTERM, 129 for SIGHUP

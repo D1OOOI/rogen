@@ -2,6 +2,7 @@ import { Disposable } from "../../base/disposable.js";
 import { Result } from "../../base/result.js";
 import { Diagnostic } from "../../platform/diagnostics/diagnostic.js";
 import { createDecorator } from "../../platform/instantiation/instantiation.js";
+import { PromptService } from "../../platform/prompt/prompt-service.js";
 import { PlannedFile } from "../toolchain/toolchain.js";
 import { PlannedMove, ProjectMigration } from "./project-migration.js";
 
@@ -47,12 +48,17 @@ export interface PlannedScaffold {
 	readonly refusesOver: readonly string[];
 }
 
-export interface SummaryRow {
-	readonly area: string;
-	readonly text: string;
+export interface SummaryRoutes {
+	readonly config?: string;
+	readonly sourcePaths: readonly string[];
+	readonly routes: Readonly<Record<string, string>>;
+	readonly kept?: readonly string[];
 }
 
-/** A folder a code processor fills from a source path, as `build` from `src`. */
+export type SummaryRow =
+	| { readonly area: "Project" | "Sample"; readonly text: string }
+	| { readonly area: "Code"; readonly routes: SummaryRoutes };
+
 export interface ProcessedFolder {
 	readonly folder: string;
 	readonly sourcePath: string;
@@ -72,10 +78,11 @@ export interface InitPlan {
 	readonly configs: readonly string[];
 	readonly notes: readonly string[];
 	readonly warnings: readonly Diagnostic[];
-	readonly liftedFrom?: string;
+	readonly liftedFrom?: readonly string[];
 	readonly processed?: ProcessedFolder;
 	readonly nextSteps: NextSteps;
 	readonly asked: boolean;
+	readonly reviewed?: true;
 	readonly decided: readonly InitDecision[];
 	readonly gitInit: boolean;
 }
@@ -97,6 +104,7 @@ export interface InitOptions {
 	readonly ask?: boolean;
 	readonly place?: string;
 	readonly choices?: InitChoices;
+	readonly prompts?: PromptService;
 }
 
 export interface InitService {
